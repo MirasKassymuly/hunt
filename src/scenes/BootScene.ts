@@ -1,0 +1,36 @@
+import Phaser from 'phaser';
+import { generateAllTextures } from '../assets/PixelSprites';
+
+export class BootScene extends Phaser.Scene {
+  constructor() {
+    super({ key: 'BootScene' });
+  }
+
+  public create(): void {
+    generateAllTextures(this);
+
+    const animDefs: Array<{ key: string; frames: string[]; frameRate: number }> = [
+      { key: 'mage_walk', frames: ['mage_0', 'mage_1'], frameRate: 7 },
+      { key: 'knight_walk', frames: ['knight_0', 'knight_1'], frameRate: 7 },
+      { key: 'torch_burn', frames: ['torch_0', 'torch_1'], frameRate: 6 },
+      { key: 'slime_move', frames: ['slime_0', 'slime_1'], frameRate: 4 },
+      { key: 'rabbit_move', frames: ['rabbit_0', 'rabbit_1'], frameRate: 9 },
+      { key: 'llama_move', frames: ['llama_0', 'llama_1'], frameRate: 5 },
+      { key: 'skeleton_hand_move', frames: ['skeleton_hand_0', 'skeleton_hand_1'], frameRate: 4 },
+      { key: 'gold_coin_spin', frames: ['gold_coin_0', 'gold_coin_1'], frameRate: 6 },
+    ];
+
+    for (const def of animDefs) {
+      if (!this.anims.exists(def.key)) {
+        this.anims.create({
+          key: def.key,
+          frames: def.frames.map((k) => ({ key: k })),
+          frameRate: def.frameRate,
+          repeat: -1,
+        });
+      }
+    }
+
+    this.scene.start('MenuScene');
+  }
+}

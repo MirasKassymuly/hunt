@@ -1,0 +1,427 @@
+import Phaser from 'phaser';
+import { HERO_CLASSES, type HeroClassDefinition, type HeroClassId } from '../config/MetaConfig';
+import type { ComputedMetaBonuses } from '../state/MetaProgression';
+import { soundFX } from '../assets/SoundFX';
+import type { BossHudInfo } from '../systems/EnemyPool';
+import type { ActiveSpellHudItem } from '../systems/WeaponSystem';
+
+export type AimMode = 'manual' | 'auto';
+
+export interface PlayerHudSnapshot {
+  heroName: string;
+  hp: number;
+  maxHp: number;
+  level: number;
+  xp: number;
+  xpToNext: number;
+  kills: number;
+  gold: number;
+  elapsedSec: number;
+  aimMode: AimMode;
+  dashCooldownRatio: number;
+  isDashing: boolean;
+  muted: boolean;
+  paused: boolean;
+  boss: BossHudInfo | null;
+  spells: ActiveSpellHudItem[];
+}
+
+export class Player {
+  public readonly sprite: Phaser.Physics.Arcade.Sprite;
+  public readonly heroClass: HeroClassDefinition;
+  public aimMode: AimMode = 'manual';
+
+  // Meta-boosted baseline stats (in-run passives multiply on top of these)
+  public readonly baseMoveSpeed: number;
+  public readonly baseDashCooldownMs: number;
+  public readonly baseMagnetRadius: number;
+  public readonly baseCritChance: number;
+  public readonly baseDamage: number;
+  public readonly goldMultiplier: number;
+
+  // Live combat & progression stats
+  public maxHp: number;
+  public hp: number;
+  public damageMultiplier = 1;
+  public cooldownMultiplier = 1;
+  public moveSpeed: number;
+  public dashCooldownMs: number;
+  public critChance: number;
+  public critMultiplier = 1.75;
+  public magnetRadius: number;
+
+  public level = 1;
+  public xp = 0;
+  public xpToNext = 22;
+  public gold = 0;
+  public kills = 0;
+
+  private readonly scene: Phaser.Scene;
+  private readonly shadow: Phaser.GameObjects.Image;
+  private readonly afterimagePool: Phaser.GameObjects.Image[] = [];
+  private afterimageCursor = 0;
+
+  private readonly keys: {
+    w: Phaser.Input.Keyboard.Key;
+    a: Phaser.Input.Keyboard.Key;
+    s: Phaser.Input.Keyboard.Key;
+    d: Phaser.Input.Keyboard.Key;
+    up: Phaser.Input.Keyboard.Key;
+    down: Phaser.Input.Keyboard.Key;
+    left: Phaser.Input.Keyboard.Key;
+    right: Phaser.Input.Keyboard.Key;
+    dash: Phaser.Input.Keyboard.Key;
+  };
+
+  private readonly dashSpeed = 570;
+  private readonly dashDurationMs = 150;
+
+  private isDashing = false;
+  private dashTimerMs = 0;
+  private dashCooldownRemainingMs = 0;
+  private hurtInvulnMs = 0;
+  private hurtKnockVx = 0;
+  private hurtKnockVy = 0;
+
+  private dashDir = new Phaser.Math.Vector2(1, 0);
+  private lastMoveDir = new Phaser.Math.Vector2(1, 0);
+  private fireCooldownRemainingMs = 0;
+  private afterimageTimerMs = 0;
+
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    classId: HeroClassId,
+    metaBonuses: ComputedMetaBonuses
+  ) {
+    this.scene = scene;
+    this.heroClass = HERO_CLASSES[classId];
+
+    // Apply class baseline + permanent meta bonuses
+    this.maxHp = this.heroClass.baseStats.maxHp + metaBonuses.bonusHp;
+    this.hp = this.maxHp;
+    this.baseDamage = Math.round(this.heroClass.baseStats.baseDamage * metaBonuses.damageMult);
+    this.baseMoveSpeed = Math.round(this.heroClass.baseStats.moveSpeed * metaBonuses.speedMult);
+    this.baseDashCooldownMs = Math.max(
+      520,
+      Math.round(this.heroClass.baseStats.dashCooldownMs * metaBonuses.dashCooldownMult)
+    );
+    this.baseMagnetRadius = Math.round(115 * metaBonuses.magnetMult);
+    this.baseCritChance = this.heroClass.baseStats.critChance;
+    this.goldMultiplier = metaBonuses.goldMult;
+
+    this.moveSpeed = this.baseMoveSpeed;
+    this.dashCooldownMs = this.baseDashCooldownMs;
+    this.magnetRadius = this.baseMagnetRadius;
+    this.critChance = this.baseCritChance;
+
+    this.shadow = scene.add.image(x, y + 13, 'shadow_small').setDepth(8);
+
+    this.sprite = scene.physics.add.sprite(x, y, this.heroClass.idleTexture);
+    this.sprite.setDepth(10);
+    this.sprite.setCollideWorldBounds(true);
+
+    const body = this.sprite.body as Phaser.Physics.Arcade.Body;
+    body.setSize(18, 20);
+    body.setOffset(7, 10);
+
+    for (let i = 0; i < 6; i++) {
+      const ghost = scene.add
+        .image(x, y, this.heroClass.idleTexture)
+        .setDepth(9)
+        .setTint(this.heroClass.accentColor)
+        .setAlpha(0)
+        .setVisible(false);
+      this.afterimagePool.push(ghost);
+    }
+
+    const kb = scene.input.keyboard!;
+    this.keys = {
+      w: kb.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+      a: kb.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+      s: kb.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+      d: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+      up: kb.addKey(Phaser.Input.Keyboard.KeyCodes.UP),
+      down: kb.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN),
+      left: kb.addKey(Phaser.Input.Keyboard.KeyCodes.LEFT),
+      right: kb.addKey(Phaser.Input.Keyboard.KeyCodes.RIGHT),
+      dash: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
+    };
+  }
+
+  public toggleAimMode(): AimMode {
+    this.aimMode = this.aimMode === 'manual' ? 'auto' : 'manual';
+    soundFX.play('toggle', { pitchSemitones: this.aimMode === 'auto' ? 4 : -2 });
+    return this.aimMode;
+  }
+
+  public get invulnerable(): boolean {
+    return this.isDashing || this.hurtInvulnMs > 0;
+  }
+
+  public get isDead(): boolean {
+    return this.hp <= 0;
+  }
+
+  public heal(amount: number): number {
+    const before = this.hp;
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+    return Math.round(this.hp - before);
+  }
+
+  public takeDamage(amount: number, fromX: number, fromY: number): number {
+    if (this.invulnerable || this.isDead) return 0;
+
+    const dealt = Math.max(1, Math.round(amount));
+    this.hp = Math.max(0, this.hp - dealt);
+    this.hurtInvulnMs = 680;
+
+    const pushAngle = Math.atan2(this.sprite.y - fromY, this.sprite.x - fromX);
+    this.hurtKnockVx = Math.cos(pushAngle) * 240;
+    this.hurtKnockVy = Math.sin(pushAngle) * 240;
+
+    this.sprite.setTint(0xff4d6d);
+    this.pulseScale(1.24, 0.78, 130);
+    soundFX.play(this.hp <= 0 ? 'death' : 'hurt');
+
+    return dealt;
+  }
+
+  public addXp(amount: number): number {
+    if (amount <= 0) return 0;
+    this.xp += amount;
+    let levelsGained = 0;
+
+    while (this.xp >= this.xpToNext) {
+      this.xp -= this.xpToNext;
+      this.level++;
+      levelsGained++;
+      this.xpToNext = Math.round(22 + this.level * 13 + Math.pow(this.level, 1.35) * 4);
+    }
+
+    if (levelsGained > 0) {
+      soundFX.play('levelup');
+    }
+    return levelsGained;
+  }
+
+  public getHudSnapshot(
+    elapsedSec: number,
+    paused: boolean,
+    boss: BossHudInfo | null,
+    spells: ActiveSpellHudItem[]
+  ): PlayerHudSnapshot {
+    const ratio =
+      this.dashCooldownRemainingMs <= 0
+        ? 1
+        : 1 - this.dashCooldownRemainingMs / this.dashCooldownMs;
+    return {
+      heroName: this.heroClass.name,
+      hp: Math.ceil(this.hp),
+      maxHp: this.maxHp,
+      level: this.level,
+      xp: Math.floor(this.xp),
+      xpToNext: this.xpToNext,
+      kills: this.kills,
+      gold: this.gold,
+      elapsedSec,
+      aimMode: this.aimMode,
+      dashCooldownRatio: Phaser.Math.Clamp(ratio, 0, 1),
+      isDashing: this.isDashing,
+      muted: soundFX.isMuted,
+      paused,
+      boss,
+      spells,
+    };
+  }
+
+  public update(
+    delta: number,
+    aimTarget: Phaser.Math.Vector2,
+    fireCooldownMs: number,
+    callbacks: {
+      onFire: (originX: number, originY: number, angle: number) => void;
+      onDashStart?: (x: number, y: number, angle: number) => void;
+    }
+  ): void {
+    const dt = delta / 1000;
+
+    if (this.dashCooldownRemainingMs > 0) {
+      this.dashCooldownRemainingMs = Math.max(0, this.dashCooldownRemainingMs - delta);
+    }
+    if (this.fireCooldownRemainingMs > 0) {
+      this.fireCooldownRemainingMs = Math.max(0, this.fireCooldownRemainingMs - delta);
+    }
+
+    if (this.hurtInvulnMs > 0) {
+      this.hurtInvulnMs = Math.max(0, this.hurtInvulnMs - delta);
+      if (!this.isDashing) {
+        this.sprite.setAlpha(Math.floor(this.hurtInvulnMs / 70) % 2 === 0 ? 0.55 : 1);
+        if (this.hurtInvulnMs === 0) {
+          this.sprite.setAlpha(1);
+          this.sprite.clearTint();
+        } else if (this.hurtInvulnMs < 540) {
+          this.sprite.clearTint();
+        }
+      }
+    }
+
+    const kbDecay = Math.exp(-12 * dt);
+    this.hurtKnockVx *= kbDecay;
+    this.hurtKnockVy *= kbDecay;
+    if (Math.abs(this.hurtKnockVx) < 4) this.hurtKnockVx = 0;
+    if (Math.abs(this.hurtKnockVy) < 4) this.hurtKnockVy = 0;
+
+    const inputX =
+      (this.keys.d.isDown || this.keys.right.isDown ? 1 : 0) -
+      (this.keys.a.isDown || this.keys.left.isDown ? 1 : 0);
+    const inputY =
+      (this.keys.s.isDown || this.keys.down.isDown ? 1 : 0) -
+      (this.keys.w.isDown || this.keys.up.isDown ? 1 : 0);
+
+    const hasMoveInput = inputX !== 0 || inputY !== 0;
+    if (hasMoveInput) {
+      this.lastMoveDir.set(inputX, inputY).normalize();
+    }
+
+    if (
+      Phaser.Input.Keyboard.JustDown(this.keys.dash) &&
+      !this.isDashing &&
+      this.dashCooldownRemainingMs <= 0
+    ) {
+      const dir = hasMoveInput ? this.lastMoveDir : this.getAimVector(aimTarget);
+      this.startDash(dir);
+      callbacks.onDashStart?.(this.sprite.x, this.sprite.y, Math.atan2(dir.y, dir.x));
+    }
+
+    if (this.isDashing) {
+      this.dashTimerMs -= delta;
+      this.afterimageTimerMs -= delta;
+      if (this.afterimageTimerMs <= 0) {
+        this.spawnAfterimage();
+        this.afterimageTimerMs = 26;
+      }
+
+      this.sprite.setVelocity(
+        this.dashDir.x * this.dashSpeed,
+        this.dashDir.y * this.dashSpeed
+      );
+
+      if (this.dashTimerMs <= 0) {
+        this.endDash();
+      }
+    } else {
+      if (hasMoveInput) {
+        this.sprite.setVelocity(
+          this.lastMoveDir.x * this.moveSpeed + this.hurtKnockVx,
+          this.lastMoveDir.y * this.moveSpeed + this.hurtKnockVy
+        );
+        this.sprite.anims.play(this.heroClass.walkAnimKey, true);
+      } else {
+        this.sprite.setVelocity(this.hurtKnockVx, this.hurtKnockVy);
+        this.sprite.anims.stop();
+        this.sprite.setTexture(this.heroClass.idleTexture);
+      }
+    }
+
+    this.shadow.setPosition(this.sprite.x, this.sprite.y + 13);
+    this.shadow.setScale(this.isDashing ? 0.8 : 1, this.isDashing ? 0.7 : 1);
+
+    this.sprite.setFlipX(aimTarget.x < this.sprite.x);
+
+    const pointer = this.scene.input.activePointer;
+    const wantsToFire = this.aimMode === 'auto' || pointer.isDown;
+    if (wantsToFire && this.fireCooldownRemainingMs <= 0) {
+      const angle = Phaser.Math.Angle.Between(
+        this.sprite.x,
+        this.sprite.y,
+        aimTarget.x,
+        aimTarget.y
+      );
+      callbacks.onFire(this.sprite.x, this.sprite.y, angle);
+      this.pulseScale(1.1, 0.92, 75);
+      this.fireCooldownRemainingMs = fireCooldownMs;
+    }
+  }
+
+  public destroy(): void {
+    this.shadow.destroy();
+    for (const ghost of this.afterimagePool) {
+      ghost.destroy();
+    }
+    this.afterimagePool.length = 0;
+    this.sprite.destroy();
+  }
+
+  private getAimVector(aimTarget: Phaser.Math.Vector2): Phaser.Math.Vector2 {
+    const v = new Phaser.Math.Vector2(
+      aimTarget.x - this.sprite.x,
+      aimTarget.y - this.sprite.y
+    );
+    if (v.lengthSq() < 0.001) {
+      return this.lastMoveDir.clone();
+    }
+    return v.normalize();
+  }
+
+  private startDash(dir: Phaser.Math.Vector2): void {
+    this.isDashing = true;
+    this.dashTimerMs = this.dashDurationMs;
+    this.dashCooldownRemainingMs = this.dashCooldownMs;
+    this.dashDir.copy(dir).normalize();
+    this.afterimageTimerMs = 0;
+
+    soundFX.play('dash');
+    this.sprite.setTint(this.heroClass.accentColor);
+    this.sprite.setAlpha(0.88);
+
+    const horizontal = Math.abs(this.dashDir.x) >= Math.abs(this.dashDir.y);
+    this.sprite.setScale(horizontal ? 1.24 : 0.82, horizontal ? 0.82 : 1.24);
+    this.spawnAfterimage();
+  }
+
+  private endDash(): void {
+    this.isDashing = false;
+    this.sprite.setAlpha(1);
+    this.sprite.clearTint();
+    this.pulseScale(1.16, 0.86, 110);
+  }
+
+  private pulseScale(sx: number, sy: number, duration: number): void {
+    if (this.isDashing) return;
+    this.scene.tweens.killTweensOf(this.sprite);
+    this.sprite.setScale(sx, sy);
+    this.scene.tweens.add({
+      targets: this.sprite,
+      scaleX: 1,
+      scaleY: 1,
+      duration,
+      ease: 'Back.easeOut',
+    });
+  }
+
+  private spawnAfterimage(): void {
+    const ghost = this.afterimagePool[this.afterimageCursor];
+    this.afterimageCursor = (this.afterimageCursor + 1) % this.afterimagePool.length;
+
+    this.scene.tweens.killTweensOf(ghost);
+    ghost.setTexture(this.sprite.texture.key);
+    ghost.setPosition(this.sprite.x, this.sprite.y);
+    ghost.setFlipX(this.sprite.flipX);
+    ghost.setScale(this.sprite.scaleX, this.sprite.scaleY);
+    ghost.setAlpha(0.48);
+    ghost.setVisible(true);
+
+    this.scene.tweens.add({
+      targets: ghost,
+      alpha: 0,
+      scaleX: 0.88,
+      scaleY: 0.88,
+      duration: 170,
+      onComplete: () => {
+        ghost.setVisible(false);
+      },
+    });
+  }
+}
