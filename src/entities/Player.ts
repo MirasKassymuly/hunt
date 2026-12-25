@@ -1,14 +1,22 @@
 import Phaser from 'phaser';
-import { HERO_CLASSES, type HeroClassDefinition, type HeroClassId } from '../config/MetaConfig';
-import type { ComputedMetaBonuses } from '../state/MetaProgression';
+import {
+  HERO_CLASSES,
+  getHeroStyle,
+  type HeroClassDefinition,
+  type HeroClassId,
+  type WeaponStyleDefinition,
+} from '../config/Classes';
+import type { ClassMasteryBonuses, ComputedMetaBonuses } from '../state/MetaProgression';
 import { soundFX } from '../assets/SoundFX';
 import type { BossHudInfo } from '../systems/EnemyPool';
+import type { UltimateHudSnapshot } from '../systems/UltimateSystem';
 import type { ActiveSpellHudItem } from '../systems/WeaponSystem';
 
 export type AimMode = 'manual' | 'auto';
 
 export interface PlayerHudSnapshot {
   heroName: string;
+  styleName: string;
   hp: number;
   maxHp: number;
   level: number;
@@ -24,37 +32,45 @@ export interface PlayerHudSnapshot {
   paused: boolean;
   boss: BossHudInfo | null;
   spells: ActiveSpellHudItem[];
+  ultimate: UltimateHudSnapshot;
 }
 
 export class Player {
   public readonly sprite: Phaser.Physics.Arcade.Sprite;
   public readonly heroClass: HeroClassDefinition;
+  public readonly weaponStyle: WeaponStyleDefinition;
+  public readonly masteryBonuses: ClassMasteryBonuses;
   public aimMode: AimMode = 'manual';
 
-  // Meta-boosted baseline stats (in-run passives multiply on top of these)
+  // Meta + Mastery + Style baseline stats
   public readonly baseMoveSpeed: number;
   public readonly baseDashCooldownMs: number;
   public readonly baseMagnetRadius: number;
   public readonly baseCritChance: number;
   public readonly baseDamage: number;
+  public readonly baseCooldownMult: number;
+  public readonly baseDamageReduction: number;
   public readonly goldMultiplier: number;
 
   // Live combat & progression stats
   public maxHp: number;
   public hp: number;
   public damageMultiplier = 1;
-  public cooldownMultiplier = 1;
+  public cooldownMultiplier: number;
   public moveSpeed: number;
+  public speedBuffMult = 1;
   public dashCooldownMs: number;
   public critChance: number;
   public critMultiplier = 1.75;
   public magnetRadius: number;
+  public damageReduction: number;
 
   public level = 1;
   public xp = 0;
   public xpToNext = 22;
   public gold = 0;
   public kills = 0;
+  public primaryShotCount = 0;
 
   private readonly scene: Phaser.Scene;
   private readonly shadow: Phaser.GameObjects.Image;
@@ -93,28 +109,50 @@ export class Player {
     x: number,
     y: number,
     classId: HeroClassId,
-    metaBonuses: ComputedMetaBonuses
+    styleId: string,
+    metaBonuses: ComputedMetaBonuses,
+    masteryBonuses: ClassMasteryBonuses
   ) {
     this.scene = scene;
     this.heroClass = HERO_CLASSES[classId];
+    this.weaponStyle = getHeroStyle(classId, styleId);
+    this.masteryBonuses = masteryBonuses;
 
-    // Apply class baseline + permanent meta bonuses
-    this.maxHp = this.heroClass.baseStats.maxHp + metaBonuses.bonusHp;
+    const mMult = masteryBonuses.masterStatMult;
+    const styleBonuses = this.weaponStyle.bonuses;
+
+    this.maxHp = Math.round(this.heroClass.baseStats.maxHp * mMult) + metaBonuses.bonusHp;
     this.hp = this.maxHp;
-    this.baseDamage = Math.round(this.heroClass.baseStats.baseDamage * metaBonuses.damageMult);
-    this.baseMoveSpeed = Math.round(this.heroClass.baseStats.moveSpeed * metaBonuses.speedMult);
+    this.baseDamage = Math.round(
+      this.heroClass.baseStats.baseDamage *
+        mMult *
+        metaBonuses.damageMult *
+        (styleBonuses?.damageMult ?? 1)
+    );
+    this.baseMoveSpeed = Math.round(
+      this.heroClass.baseStats.moveSpeed * (mMult > 1 ? 1.07 : 1) * metaBonuses.speedMult
+    );
     this.baseDashCooldownMs = Math.max(
       520,
       Math.round(this.heroClass.baseStats.dashCooldownMs * metaBonuses.dashCooldownMult)
     );
     this.baseMagnetRadius = Math.round(115 * metaBonuses.magnetMult);
-    this.baseCritChance = this.heroClass.baseStats.critChance;
+    this.baseCritChance =
+      this.heroClass.baseStats.critChance + (styleBonuses?.critChanceBonus ?? 0);
+    this.baseCooldownMult = styleBonuses?.cooldownMult ?? 1;
     this.goldMultiplier = metaBonuses.goldMult;
+
+    // Class passive armor (Knight Cursed Armor upgrades at Mastery Lv.3)
+    const rawDr = this.heroClass.baseStats.damageReduction ?? 0;
+    this.baseDamageReduction =
+      classId === 'knight' && masteryBonuses.passiveUpgraded ? rawDr + 0.1 : rawDr;
 
     this.moveSpeed = this.baseMoveSpeed;
     this.dashCooldownMs = this.baseDashCooldownMs;
     this.magnetRadius = this.baseMagnetRadius;
     this.critChance = this.baseCritChance;
+    this.cooldownMultiplier = this.baseCooldownMult;
+    this.damageReduction = this.baseDamageReduction;
 
     this.shadow = scene.add.image(x, y + 13, 'shadow_small').setDepth(8);
 
@@ -173,7 +211,8 @@ export class Player {
   public takeDamage(amount: number, fromX: number, fromY: number): number {
     if (this.invulnerable || this.isDead) return 0;
 
-    const dealt = Math.max(1, Math.round(amount));
+    const mitigated = amount * (1 - Phaser.Math.Clamp(this.damageReduction, 0, 0.7));
+    const dealt = Math.max(1, Math.round(mitigated));
     this.hp = Math.max(0, this.hp - dealt);
     this.hurtInvulnMs = 680;
 
@@ -210,7 +249,8 @@ export class Player {
     elapsedSec: number,
     paused: boolean,
     boss: BossHudInfo | null,
-    spells: ActiveSpellHudItem[]
+    spells: ActiveSpellHudItem[],
+    ultimate: UltimateHudSnapshot
   ): PlayerHudSnapshot {
     const ratio =
       this.dashCooldownRemainingMs <= 0
@@ -218,6 +258,7 @@ export class Player {
         : 1 - this.dashCooldownRemainingMs / this.dashCooldownMs;
     return {
       heroName: this.heroClass.name,
+      styleName: this.weaponStyle.name,
       hp: Math.ceil(this.hp),
       maxHp: this.maxHp,
       level: this.level,
@@ -233,6 +274,7 @@ export class Player {
       paused,
       boss,
       spells,
+      ultimate,
     };
   }
 
@@ -312,10 +354,11 @@ export class Player {
         this.endDash();
       }
     } else {
+      const currentSpeed = this.moveSpeed * this.speedBuffMult;
       if (hasMoveInput) {
         this.sprite.setVelocity(
-          this.lastMoveDir.x * this.moveSpeed + this.hurtKnockVx,
-          this.lastMoveDir.y * this.moveSpeed + this.hurtKnockVy
+          this.lastMoveDir.x * currentSpeed + this.hurtKnockVx,
+          this.lastMoveDir.y * currentSpeed + this.hurtKnockVy
         );
         this.sprite.anims.play(this.heroClass.walkAnimKey, true);
       } else {
@@ -330,8 +373,10 @@ export class Player {
 
     this.sprite.setFlipX(aimTarget.x < this.sprite.x);
 
+    // Primary attack triggers only on Left Mouse Button (not Right-Click Ultimate!) or Auto-Aim
     const pointer = this.scene.input.activePointer;
-    const wantsToFire = this.aimMode === 'auto' || pointer.isDown;
+    const leftHeld = pointer.isDown && pointer.leftButtonDown();
+    const wantsToFire = this.aimMode === 'auto' || leftHeld;
     if (wantsToFire && this.fireCooldownRemainingMs <= 0) {
       const angle = Phaser.Math.Angle.Between(
         this.sprite.x,
@@ -339,6 +384,7 @@ export class Player {
         aimTarget.x,
         aimTarget.y
       );
+      this.primaryShotCount++;
       callbacks.onFire(this.sprite.x, this.sprite.y, angle);
       this.pulseScale(1.1, 0.92, 75);
       this.fireCooldownRemainingMs = fireCooldownMs;
@@ -346,12 +392,12 @@ export class Player {
   }
 
   public destroy(): void {
-    this.shadow.destroy();
+    if (this.shadow.scene) this.shadow.destroy();
     for (const ghost of this.afterimagePool) {
-      ghost.destroy();
+      if (ghost.scene) ghost.destroy();
     }
     this.afterimagePool.length = 0;
-    this.sprite.destroy();
+    if (this.sprite.scene) this.sprite.destroy();
   }
 
   private getAimVector(aimTarget: Phaser.Math.Vector2): Phaser.Math.Vector2 {

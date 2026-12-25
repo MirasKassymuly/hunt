@@ -20,6 +20,8 @@ export class HudScene extends Phaser.Scene {
   private aimModeText!: Phaser.GameObjects.Text;
   private dashBarFill!: Phaser.GameObjects.Rectangle;
   private dashLabel!: Phaser.GameObjects.Text;
+  private ultBarFill!: Phaser.GameObjects.Rectangle;
+  private ultLabel!: Phaser.GameObjects.Text;
 
   private timerText!: Phaser.GameObjects.Text;
   private killsText!: Phaser.GameObjects.Text;
@@ -83,7 +85,7 @@ export class HudScene extends Phaser.Scene {
 
     // Top-left combat status panel
     this.add
-      .rectangle(padX + 118, topY + 50, 240, 102, 0x0b0912, 0.74)
+      .rectangle(padX + 118, topY + 66, 240, 134, 0x0b0912, 0.74)
       .setStrokeStyle(1, 0x3b3154, 0.9)
       .setDepth(10);
 
@@ -153,11 +155,33 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setDepth(12);
 
+    // Ultimate cooldown bar ([E / ПКМ])
+    this.ultLabel = this.add
+      .text(padX + 8, topY + 98, 'УЛЬТА [E/ПКМ]: ГОТОВО', {
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#ffe066',
+        stroke: '#08060d',
+        strokeThickness: 2,
+      })
+      .setDepth(11);
+
+    this.add
+      .rectangle(padX + 118, topY + 118, 218, 9, 0x1b1226)
+      .setStrokeStyle(1, 0x6e4d94)
+      .setDepth(11);
+
+    this.ultBarFill = this.add
+      .rectangle(padX + 10, topY + 118, 216, 7, 0xffd166)
+      .setOrigin(0, 0.5)
+      .setDepth(12);
+
     // Active Spells hotbar below top-left panel (up to 5 spells)
     this.spellSlots = [];
     for (let i = 0; i < 5; i++) {
       const sx = padX + 20 + i * 44;
-      const sy = topY + 124;
+      const sy = topY + 156;
       const bg = this.add
         .rectangle(sx, sy, 38, 38, 0x0b0912, 0.76)
         .setStrokeStyle(1, 0x4b3f6b, 0.9)
@@ -364,7 +388,7 @@ export class HudScene extends Phaser.Scene {
 
     // Bottom control hints
     this.add
-      .rectangle(480, 522, 680, 22, 0x0b0912, 0.66)
+      .rectangle(480, 522, 760, 22, 0x0b0912, 0.66)
       .setStrokeStyle(1, 0x2e2642, 0.8)
       .setDepth(10);
 
@@ -372,7 +396,7 @@ export class HudScene extends Phaser.Scene {
       .text(
         480,
         522,
-        'WASD: движение | ЛКМ: огонь | Q/Tab: авто-прицел | Space: рывок | Esc/P: пауза | M: звук',
+        'WASD: бег | ЛКМ: атака | E/ПКМ: УЛЬТА | Q/Tab: авто-прицел | Space: рывок | Esc: пауза | M: звук',
         {
           fontFamily: 'monospace',
           fontSize: '11px',
@@ -450,6 +474,22 @@ export class HudScene extends Phaser.Scene {
     this.dashBarFill.setScale(snap.dashCooldownRatio, 1);
     this.dashBarFill.setFillStyle(snap.dashCooldownRatio >= 1 ? 0x6ce8ff : 0x5c5175);
     this.dashLabel.setColor(snap.dashCooldownRatio >= 1 ? '#f0e6ff' : '#85789e');
+
+    // Ultimate bar
+    const ult = snap.ultimate;
+    this.ultBarFill.setScale(ult.isActive ? 1 : ult.cooldownRatio, 1);
+    if (ult.isActive) {
+      this.ultBarFill.setFillStyle(0xff5c7a);
+      this.ultLabel.setText(`[E/ПКМ] ${ult.name.toUpperCase()}: АКТИВНО!`).setColor('#ff8fa3');
+    } else if (ult.cooldownRatio >= 1) {
+      this.ultBarFill.setFillStyle(0xffd166);
+      this.ultLabel.setText(`[E/ПКМ] ${ult.name.toUpperCase()}: ГОТОВО`).setColor('#ffe066');
+    } else {
+      this.ultBarFill.setFillStyle(0x6e4d94);
+      this.ultLabel
+        .setText(`[E/ПКМ] ${ult.name.toUpperCase()} (${ult.cooldownLeftSec}с)`)
+        .setColor('#a99cc4');
+    }
 
     // Timer MM:SS
     const totalSec = Math.floor(snap.elapsedSec);

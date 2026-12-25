@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import type { HeroClassId } from '../config/Classes';
+import { CLASS_UPGRADE_IDS, type ClassUpgradeId } from '../config/ClassUpgrades';
 import {
   PASSIVE_IDS,
   SPELL_IDS,
@@ -44,14 +46,17 @@ export interface WeaponFxCallbacks {
 }
 
 /**
- * Manages all 5 active spells + 7 passives, level-up rolling, and autonomous spell casts.
+ * Manages active spells, in-run passives, exclusive class upgrades,
+ * class weapon styles, and class passive procs.
  */
 export class WeaponSystem {
   public readonly fireballPool: ProjectilePool;
   public readonly spellLevels: Record<SpellId, number>;
   public readonly passiveLevels: Record<PassiveId, number>;
+  public readonly classUpgradeLevels: Partial<Record<ClassUpgradeId, number>> = {};
 
   private readonly scene: Phaser.Scene;
+  private readonly heroClassId: HeroClassId;
   private readonly bladeSprites: Phaser.GameObjects.Image[] = [];
   private readonly bladeHitCooldowns = new WeakMap<PooledEnemy, number>();
   private readonly lightningGfx: Phaser.GameObjects.Graphics;
@@ -66,9 +71,11 @@ export class WeaponSystem {
   constructor(
     scene: Phaser.Scene,
     worldBounds: Phaser.Geom.Rectangle,
+    heroClassId: HeroClassId,
     startingSpell: SpellId = 'arcane_bolt'
   ) {
     this.scene = scene;
+    this.heroClassId = heroClassId;
     this.fireballPool = new ProjectilePool(scene, 'fireball', 40, worldBounds);
     this.lightningGfx = scene.add.graphics().setDepth(16);
 
@@ -91,7 +98,6 @@ export class WeaponSystem {
       quick_dash: 0,
     };
 
-    // Pre-allocate max 6 orbital blade sprites
     for (let i = 0; i < 6; i++) {
       const blade = scene.add
         .image(0, 0, 'orbital_blade')
@@ -101,8 +107,18 @@ export class WeaponSystem {
     }
   }
 
+  public getClassUpgradeLevel(id: ClassUpgradeId): number {
+    return this.classUpgradeLevels[id] ?? 0;
+  }
+
   public rollChoices(count = 3): UpgradeChoice[] {
-    return rollUpgradeChoices(this.spellLevels, this.passiveLevels, count);
+    return rollUpgradeChoices(
+      this.heroClassId,
+      this.spellLevels,
+      this.passiveLevels,
+      this.classUpgradeLevels,
+      count
+    );
   }
 
   public getHudSpells(): ActiveSpellHudItem[] {
@@ -131,7 +147,6 @@ export class WeaponSystem {
       const spellId = id as SpellId;
       const maxLvl = UPGRADE_REGISTRY[spellId].maxLevel;
       this.spellLevels[spellId] = Math.min(maxLvl, this.spellLevels[spellId] + 1);
-      // Trigger newly unlocked autonomous spell quickly so player feels it right away
       if (spellId === 'fireball' && this.spellLevels.fireball === 1) {
         this.fireballCooldownMs = 350;
       } else if (spellId === 'chain_lightning' && this.spellLevels.chain_lightning === 1) {
@@ -139,6 +154,14 @@ export class WeaponSystem {
       } else if (spellId === 'frost_ring' && this.spellLevels.frost_ring === 1) {
         this.frostCooldownMs = 350;
       }
+      return;
+    }
+
+    if ((CLASS_UPGRADE_IDS as string[]).includes(id)) {
+      const clsId = id as ClassUpgradeId;
+      const maxLvl = UPGRADE_REGISTRY[clsId].maxLevel;
+      this.classUpgradeLevels[clsId] = Math.min(maxLvl, (this.classUpgradeLevels[clsId] ?? 0) + 1);
+      this.recomputePlayerStats(player, null);
       return;
     }
 
@@ -151,10 +174,113 @@ export class WeaponSystem {
   }
 
   public getPrimaryCooldownMs(player: Player): number {
-    if (player.heroClass.primaryAttack === 'sword_slash') {
+    if (player.weaponStyle.primaryAttack === 'sword_slash') {
       return Math.max(150, Math.round(370 * player.cooldownMultiplier));
     }
     return this.getArcaneBoltProfile(player).cooldownMs;
+  }
+
+  public getArcaneBoltProfile(player: Player): ArcaneBoltProfile {
+    const lvl = Math.max(1, this.spellLevels.arcane_bolt);
+    const count = lvl >= 5 ? 3 : lvl >= 3 ? 2 : 1;
+    const pierce = lvl >= 4 ? 2 : lvl >= 2 ? 1 : 0;
+    const dmgScale = lvl >= 5 ? 1.48 : lvl >= 2 ? 1.25 : 1.0;
+    const cdScale = lvl >= 4 ? 0.8 : 1.0;
+    const speed = lvl >= 5 ? 600 : 540;
+
+    return {
+      count,
+      spreadRad: count === 2 ? 0.14 : 0.17,
+      pierce,
+      damage: Math.round(player.baseDamage * dmgScale * player.damageMultiplier),
+      cooldownMs: Math.max(95, Math.round(255 * cdScale * player.cooldownMultiplier)),
+      speed,
+    };
+  }
+
+  /**
+   * Mage passive: Arcane Resonance mini-blast when an empowered bolt connects.
+   */
+  public triggerMageResonanceBlast(
+    x: number,
+    y: number,
+    player: Player,
+    enemyPool: EnemyPool,
+    fx: WeaponFxCallbacks
+  ): void {
+    const resLvl = this.getClassUpgradeLevel('cls_mage_resonance');
+    const upgraded = player.masteryBonuses.passiveUpgraded;
+    const radius = (upgraded ? 74 : 58) + resLvl * 24;
+    const dmg = Math.round(
+      player.baseDamage * (upgraded ? 1.55 : 1.25) * (1 + resLvl * 0.35) * player.damageMultiplier
+    );
+
+    fx.onCameraTrauma(0.16);
+    fx.onExplosionSparks(x, y, 0xffe066, 10);
+
+    const ring = this.scene.add
+      .circle(x, y, radius, 0x7cf0ff, 0.22)
+      .setStrokeStyle(2, 0xffe066, 0.95)
+      .setScale(0.2)
+      .setDepth(13);
+
+    this.scene.tweens.add({
+      targets: ring,
+      scale: 1,
+      alpha: 0,
+      duration: 210,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+
+    const targets = enemyPool.getEnemiesInRadius(x, y, radius);
+    for (const enemy of targets) {
+      const a = Math.atan2(enemy.y - y, enemy.x - x);
+      fx.onDamageEnemy(enemy, dmg, a, 160, false);
+    }
+  }
+
+  /**
+   * Knight passive: Cursed Armor erupts a ring of blood-iron thorns on taking damage.
+   */
+  public triggerKnightThornsBurst(
+    player: Player,
+    enemyPool: EnemyPool,
+    fx: WeaponFxCallbacks
+  ): void {
+    const px = player.sprite.x;
+    const py = player.sprite.y;
+    const thornsLvl = this.getClassUpgradeLevel('cls_knight_thorns');
+    const upgraded = player.masteryBonuses.passiveUpgraded;
+    const radius = 112 + thornsLvl * 16;
+    const dmg = Math.round(
+      player.baseDamage * (upgraded ? 2.4 : 1.8) * (1 + thornsLvl * 0.5) * player.damageMultiplier
+    );
+
+    soundFX.play('thorns');
+    fx.onCameraTrauma(0.24);
+    fx.onExplosionSparks(px, py, 0xff4d6d, 16);
+
+    const ring = this.scene.add
+      .circle(px, py, radius, 0xe63946, 0.2)
+      .setStrokeStyle(3, 0xff5c7a, 0.95)
+      .setScale(0.2)
+      .setDepth(13);
+
+    this.scene.tweens.add({
+      targets: ring,
+      scale: 1,
+      alpha: 0,
+      duration: 240,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+
+    const targets = enemyPool.getEnemiesInRadius(px, py, radius);
+    for (const enemy of targets) {
+      const a = Math.atan2(enemy.y - py, enemy.x - px);
+      fx.onDamageEnemy(enemy, dmg, a, 320, true);
+    }
   }
 
   public performSwordSlash(
@@ -165,22 +291,25 @@ export class WeaponSystem {
   ): void {
     const px = player.sprite.x;
     const py = player.sprite.y;
-    const radius = 88;
+    const cleaveLvl = this.getClassUpgradeLevel('cls_knight_cleave');
+    const isFrostStyle = Boolean(player.weaponStyle.bonuses?.frostSlash);
+    const radius = 88 + cleaveLvl * 16;
     const halfConeRad = Phaser.Math.DegToRad(64);
-    const dmg = Math.round(player.baseDamage * 1.3 * player.damageMultiplier);
+    const dmg = Math.round(
+      player.baseDamage * 1.3 * (1 + cleaveLvl * 0.25) * player.damageMultiplier
+    );
 
     soundFX.play('blade', { pitchSemitones: Phaser.Math.Between(-5, -1), volume: 1.25 });
     fx.onCameraTrauma(0.11);
 
-    // Draw crisp sweeping crimson-silver cleave arc
     const slashGfx = this.scene.add.graphics().setDepth(14);
     slashGfx.setPosition(px, py);
-    slashGfx.lineStyle(12, 0xff4d6d, 0.45);
+    slashGfx.lineStyle(12, isFrostStyle ? 0x4cc9f0 : 0xff4d6d, 0.45);
     slashGfx.beginPath();
     slashGfx.arc(0, 0, radius - 14, aimAngle - halfConeRad, aimAngle + halfConeRad, false);
     slashGfx.strokePath();
 
-    slashGfx.lineStyle(5, 0xf2f6ff, 0.95);
+    slashGfx.lineStyle(5, isFrostStyle ? 0xe0fbff : 0xf2f6ff, 0.95);
     slashGfx.beginPath();
     slashGfx.arc(0, 0, radius - 6, aimAngle - halfConeRad, aimAngle + halfConeRad, false);
     slashGfx.strokePath();
@@ -199,28 +328,13 @@ export class WeaponSystem {
       const toEnemy = Math.atan2(enemy.y - py, enemy.x - px);
       const diff = Math.abs(Phaser.Math.Angle.Wrap(toEnemy - aimAngle));
       if (diff <= halfConeRad + 0.16) {
-        fx.onExplosionSparks(enemy.x, enemy.y, 0xff5c7a, 5);
+        if (isFrostStyle) {
+          enemyPool.applySlow(enemy, 0.7, 1400);
+        }
+        fx.onExplosionSparks(enemy.x, enemy.y, isFrostStyle ? 0x7ae7ff : 0xff5c7a, 5);
         fx.onDamageEnemy(enemy, dmg, toEnemy, 250, true);
       }
     }
-  }
-
-  public getArcaneBoltProfile(player: Player): ArcaneBoltProfile {
-    const lvl = this.spellLevels.arcane_bolt;
-    const count = lvl >= 5 ? 3 : lvl >= 3 ? 2 : 1;
-    const pierce = lvl >= 4 ? 2 : lvl >= 2 ? 1 : 0;
-    const dmgScale = lvl >= 5 ? 1.48 : lvl >= 2 ? 1.25 : 1.0;
-    const cdScale = lvl >= 4 ? 0.8 : 1.0;
-    const speed = lvl >= 5 ? 600 : 540;
-
-    return {
-      count,
-      spreadRad: count === 2 ? 0.14 : 0.17,
-      pierce,
-      damage: Math.round(player.baseDamage * dmgScale * player.damageMultiplier),
-      cooldownMs: Math.max(95, Math.round(255 * cdScale * player.cooldownMultiplier)),
-      speed,
-    };
   }
 
   public explodeFireball(
@@ -238,7 +352,6 @@ export class WeaponSystem {
     fx.onCameraTrauma(0.28);
     fx.onExplosionSparks(x, y, 0xff7b29, 14);
 
-    // Expanding fiery shockwave ring
     const ring = this.scene.add
       .circle(x, y, radius, 0xff6b1a, 0.34)
       .setStrokeStyle(3, 0xffd43b, 0.95)
@@ -274,7 +387,6 @@ export class WeaponSystem {
     const px = player.sprite.x;
     const py = player.sprite.y;
 
-    // Fade chain lightning visual
     if (this.lightningFadeMs > 0) {
       this.lightningFadeMs = Math.max(0, this.lightningFadeMs - delta);
       this.lightningGfx.setAlpha(this.lightningFadeMs / 170);
@@ -283,7 +395,6 @@ export class WeaponSystem {
       }
     }
 
-    // 1. Fireball autonomous cast
     if (this.spellLevels.fireball > 0) {
       this.fireballCooldownMs -= delta;
       if (this.fireballCooldownMs <= 0) {
@@ -294,7 +405,6 @@ export class WeaponSystem {
       fx.onExplosionSparks(x, y, 0xff7b29, 8);
     });
 
-    // 2. Orbital blades
     if (this.spellLevels.orbital_blades > 0) {
       this.updateOrbitalBlades(delta, player, enemyPool, fx);
     } else {
@@ -303,7 +413,6 @@ export class WeaponSystem {
       }
     }
 
-    // 3. Chain lightning
     if (this.spellLevels.chain_lightning > 0) {
       this.lightningCooldownMs -= delta;
       if (this.lightningCooldownMs <= 0) {
@@ -311,7 +420,6 @@ export class WeaponSystem {
       }
     }
 
-    // 4. Frost ring
     if (this.spellLevels.frost_ring > 0) {
       this.frostCooldownMs -= delta;
       if (this.frostCooldownMs <= 0) {
@@ -322,16 +430,18 @@ export class WeaponSystem {
 
   public destroy(): void {
     this.fireballPool.destroy();
-    this.lightningGfx.destroy();
+    if (this.lightningGfx.scene) {
+      this.lightningGfx.destroy();
+    }
     for (const blade of this.bladeSprites) {
-      blade.destroy();
+      if (blade.scene) blade.destroy();
     }
     this.bladeSprites.length = 0;
   }
 
-  private recomputePlayerStats(player: Player, justUpgraded: PassiveId): void {
+  private recomputePlayerStats(player: Player, justUpgraded: PassiveId | null): void {
     player.damageMultiplier = 1 + this.passiveLevels.might * 0.18;
-    player.cooldownMultiplier = Math.pow(0.88, this.passiveLevels.haste);
+    player.cooldownMultiplier = player.baseCooldownMult * Math.pow(0.88, this.passiveLevels.haste);
     player.moveSpeed = Math.round(player.baseMoveSpeed * (1 + this.passiveLevels.swiftness * 0.12));
     player.critChance = player.baseCritChance + this.passiveLevels.crit_eye * 0.08;
     player.critMultiplier = 1.75 + this.passiveLevels.crit_eye * 0.2;
@@ -340,6 +450,9 @@ export class WeaponSystem {
       420,
       Math.round(player.baseDashCooldownMs * Math.pow(0.82, this.passiveLevels.quick_dash))
     );
+
+    const thornsLvl = this.getClassUpgradeLevel('cls_knight_thorns');
+    player.damageReduction = Math.min(0.65, player.baseDamageReduction + thornsLvl * 0.08);
 
     if (justUpgraded === 'vitality') {
       player.maxHp += 25;
@@ -385,7 +498,7 @@ export class WeaponSystem {
     fx: WeaponFxCallbacks
   ): void {
     const lvl = this.spellLevels.orbital_blades;
-    const bladeCount = Math.min(6, lvl + 1); // Lv1=2 ... Lv5=6
+    const bladeCount = Math.min(6, lvl + 1);
     const orbitRadius = lvl >= 4 ? 76 : 62;
     const angularSpeed = (lvl >= 2 ? 3.5 : 2.7) * (1 / Math.max(0.55, player.cooldownMultiplier));
     const dmgScale = lvl >= 5 ? 1.45 : lvl >= 3 ? 1.15 : 0.9;
@@ -442,7 +555,7 @@ export class WeaponSystem {
     const py = player.sprite.y;
     const first = enemyPool.findNearestEnemy(px, py, 370);
     if (!first) {
-      this.lightningCooldownMs = 260; // Wait briefly until an enemy enters range
+      this.lightningCooldownMs = 260;
       return;
     }
 
@@ -480,7 +593,6 @@ export class WeaponSystem {
       current = next;
     }
 
-    // Draw jagged pixel lightning bolts
     this.lightningGfx.clear();
     this.lightningGfx.setAlpha(1);
     this.lightningFadeMs = 170;
@@ -496,7 +608,6 @@ export class WeaponSystem {
     soundFX.play('lightning');
     fx.onCameraTrauma(0.18);
 
-    // Apply damage along chain
     for (const target of chain) {
       if (!target.active) continue;
       const angle = Math.atan2(target.y - py, target.x - px);
@@ -517,7 +628,6 @@ export class WeaponSystem {
     }
     points.push({ x: x2, y: y2 });
 
-    // Outer glow stroke
     this.lightningGfx.lineStyle(5, 0xffd43b, 0.55);
     this.lightningGfx.beginPath();
     this.lightningGfx.moveTo(points[0].x, points[0].y);
@@ -526,7 +636,6 @@ export class WeaponSystem {
     }
     this.lightningGfx.strokePath();
 
-    // Hot white core
     this.lightningGfx.lineStyle(2, 0xffffff, 1);
     this.lightningGfx.beginPath();
     this.lightningGfx.moveTo(points[0].x, points[0].y);
@@ -556,7 +665,6 @@ export class WeaponSystem {
     soundFX.play('frost');
     fx.onCameraTrauma(0.14);
 
-    // Expanding ice shockwave visual
     const ring = this.scene.add
       .circle(px, py, radius, 0x4cc9f0, 0.16)
       .setStrokeStyle(3, 0xa8f4ff, 0.95)

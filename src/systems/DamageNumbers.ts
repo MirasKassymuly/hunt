@@ -98,7 +98,7 @@ export class DamageNumbers {
 
   public destroy(): void {
     for (const slot of this.pool) {
-      slot.text.destroy();
+      if (slot.text.scene) slot.text.destroy();
     }
     this.pool.length = 0;
   }

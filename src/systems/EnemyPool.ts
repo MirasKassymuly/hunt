@@ -328,14 +328,18 @@ export class EnemyPool {
   }
 
   public destroy(): void {
-    this.hpBarsGfx.destroy();
+    if (this.hpBarsGfx.scene) {
+      this.hpBarsGfx.destroy();
+    }
     for (const e of [...this.active, ...this.inactive]) {
-      e.telegraphCircle?.destroy();
-      e.shadow.destroy();
+      if (e.telegraphCircle?.scene) e.telegraphCircle.destroy();
+      if (e.shadow?.scene) e.shadow.destroy();
     }
     this.active.length = 0;
     this.inactive.length = 0;
-    this.group.clear(true, true);
+    if (this.group && this.group.children) {
+      this.group.clear(true, true);
+    }
   }
 
   private updateMelee(e: PooledEnemy, px: number, py: number): void {

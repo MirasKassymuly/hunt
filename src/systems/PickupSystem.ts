@@ -156,7 +156,7 @@ export class PickupSystem {
 
   public destroy(): void {
     for (const item of this.pool) {
-      item.sprite.destroy();
+      if (item.sprite.scene) item.sprite.destroy();
     }
     this.pool.length = 0;
   }

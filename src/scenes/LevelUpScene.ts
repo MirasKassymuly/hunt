@@ -93,12 +93,15 @@ export class LevelUpScene extends Phaser.Scene {
       .setStrokeStyle(2, borderColor, 0.9)
       .setInteractive({ useHandCursor: true });
 
-    // Top badge (NEW SPELL / SPELL LVL / PASSIVE)
+    // Top badge (NEW SPELL / SPELL LVL / CLASS EXCLUSIVE / PASSIVE)
     let badgeText = '';
     let badgeColor = '#d4c9eb';
     if (choice.def.kind === 'fallback') {
       badgeText = 'БОНУС';
       badgeColor = '#ffd166';
+    } else if (choice.def.kind === 'class') {
+      badgeText = `★ КЛАССОВАЯ  УР.${choice.currentLevel} → ${choice.nextLevel}`;
+      badgeColor = '#ffe066';
     } else if (choice.def.kind === 'spell') {
       badgeText = choice.isNew
         ? 'НОВОЕ ЗАКЛИНАНИЕ'

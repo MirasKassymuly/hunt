@@ -1,0 +1,376 @@
+import type { SpellId } from './Upgrades';
+
+export type HeroClassId =
+  | 'mage'
+  | 'knight'
+  | 'ranger'
+  | 'necromancer'
+  | 'vampire'
+  | 'alchemist';
+
+export type PrimaryAttackKind =
+  | 'arcane_bolt'
+  | 'sword_slash'
+  | 'arrow_shot'
+  | 'bone_bolt'
+  | 'blood_claws'
+  | 'blood_daggers'
+  | 'acid_flask';
+
+export type UnlockRule =
+  | { type: 'free'; label: string }
+  | { type: 'gold'; goldCost: number; label: string }
+  | { type: 'level_or_gold'; metaLevel: number; goldCost: number; label: string }
+  | { type: 'boss_or_gold'; bossKills: number; goldCost: number; label: string }
+  | { type: 'kills_or_gold'; totalKills: number; goldCost: number; label: string };
+
+export interface WeaponStyleDefinition {
+  id: string;
+  name: string;
+  description: string;
+  startingSpell: SpellId;
+  primaryAttack: PrimaryAttackKind;
+  unlockMasteryLevel: number; // 1 = starter, 2 = unlocked at Mastery Lv.2
+  bonuses?: {
+    cooldownMult?: number;
+    damageMult?: number;
+    critChanceBonus?: number;
+    frostSlash?: boolean;
+    extraMinions?: number;
+  };
+}
+
+export interface HeroClassDefinition {
+  id: HeroClassId;
+  implemented: boolean;
+  name: string;
+  roleTitle: string;
+  description: string;
+  idleTexture: string;
+  walkAnimKey: string;
+  accentColor: number;
+  unlockRule: UnlockRule;
+  passiveName: string;
+  passiveDesc: string;
+  passiveUpgradedDesc: string;
+  ultimateName: string;
+  ultimateDesc: string;
+  ultimateCooldownMs: number;
+  styles: [WeaponStyleDefinition, WeaponStyleDefinition];
+  baseStats: {
+    maxHp: number;
+    moveSpeed: number;
+    baseDamage: number;
+    critChance: number;
+    dashCooldownMs: number;
+    damageReduction?: number; // 0..0.75
+  };
+}
+
+export const HERO_CLASS_IDS: HeroClassId[] = [
+  'mage',
+  'knight',
+  'ranger',
+  'necromancer',
+  'vampire',
+  'alchemist',
+];
+
+export const CLASS_MASTERY_MAX_LEVEL = 5;
+
+export function getClassMasteryXpRequired(level: number): number {
+  const table = [60, 120, 210, 340, 500];
+  return table[Math.max(0, Math.min(table.length - 1, level - 1))];
+}
+
+export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
+  mage: {
+    id: 'mage',
+    implemented: true,
+    name: 'Маг склепа',
+    roleTitle: 'Аркана и взрывы',
+    description: 'Мастер стихийных чар с мощным резонансом и круговой Новой.',
+    idleTexture: 'mage_0',
+    walkAnimKey: 'mage_walk',
+    accentColor: 0x6ce8ff,
+    unlockRule: { type: 'free', label: 'Открыт с начала' },
+    passiveName: 'Тайный резонанс',
+    passiveDesc: 'Каждый 5-й выстрел наносит x2 урон и бьёт аркановой мини-волной.',
+    passiveUpgradedDesc: 'Ур.3: Каждый 4-й выстрел наносит x2.2 урон и бьёт широкой мини-волной.',
+    ultimateName: 'Аркановая Нова',
+    ultimateDesc: 'Мощный круговой взрыв вокруг героя с огромным уроном и отбрасыванием.',
+    ultimateCooldownMs: 9500,
+    styles: [
+      {
+        id: 'mage_staff_bolts',
+        name: 'Посох Стрел',
+        description: 'Старт: Магическая стрела. Стабильный темп и частый резонанс.',
+        startingSpell: 'arcane_bolt',
+        primaryAttack: 'arcane_bolt',
+        unlockMasteryLevel: 1,
+      },
+      {
+        id: 'mage_staff_storm',
+        name: 'Посох Грома',
+        description: 'Старт: Цепная молния + -15% к откату всех заклинаний.',
+        startingSpell: 'chain_lightning',
+        primaryAttack: 'arcane_bolt',
+        unlockMasteryLevel: 2,
+        bonuses: { cooldownMult: 0.85 },
+      },
+    ],
+    baseStats: {
+      maxHp: 100,
+      moveSpeed: 202,
+      baseDamage: 14,
+      critChance: 0.15,
+      dashCooldownMs: 1320,
+    },
+  },
+
+  knight: {
+    id: 'knight',
+    implemented: true,
+    name: 'Тёмный рыцарь',
+    roleTitle: 'Ближний бой и броня',
+    description: 'Закованный в проклятую сталь воин с широким мечом и Вихрем клинков.',
+    idleTexture: 'knight_0',
+    walkAnimKey: 'knight_walk',
+    accentColor: 0xff5c7a,
+    unlockRule: {
+      type: 'level_or_gold',
+      metaLevel: 2,
+      goldCost: 80,
+      label: 'Ур. охотника 2 или 80g',
+    },
+    passiveName: 'Проклятая броня',
+    passiveDesc: '-20% входящего урона. При получении удара выпускает кольцо шипов.',
+    passiveUpgradedDesc: 'Ур.3: -30% входящего урона и усиленный взрыв шипов.',
+    ultimateName: 'Вихрь клинков',
+    ultimateDesc: '1.5с круговой стальной бури вокруг героя (+25% скорость бега).',
+    ultimateCooldownMs: 10500,
+    styles: [
+      {
+        id: 'knight_greatsword',
+        name: 'Двуручный меч',
+        description: 'Старт: Орбитальные клинки + широкая рубящая дуга меча.',
+        startingSpell: 'orbital_blades',
+        primaryAttack: 'sword_slash',
+        unlockMasteryLevel: 1,
+      },
+      {
+        id: 'knight_frostblade',
+        name: 'Морозный клинок',
+        description: 'Старт: Кольцо мороза + удары мечом замедляют врагов на 30%.',
+        startingSpell: 'frost_ring',
+        primaryAttack: 'sword_slash',
+        unlockMasteryLevel: 2,
+        bonuses: { frostSlash: true },
+      },
+    ],
+    baseStats: {
+      maxHp: 145,
+      moveSpeed: 188,
+      baseDamage: 20,
+      critChance: 0.18,
+      dashCooldownMs: 1420,
+      damageReduction: 0.2,
+    },
+  },
+
+  ranger: {
+    id: 'ranger',
+    implemented: false,
+    name: 'Следопыт',
+    roleTitle: 'Криты и скорость',
+    description: 'Скоростной лучник: криты ускоряют бег, ульта выпускает веер из 9 стрел.',
+    idleTexture: 'mage_0',
+    walkAnimKey: 'mage_walk',
+    accentColor: 0x6bf28f,
+    unlockRule: { type: 'gold', goldCost: 60, label: 'Покупка за 60g (Шаг 2)' },
+    passiveName: 'Инстинкт хищника',
+    passiveDesc: 'Критические попадания дают +15% скорости бега на 2с (стакается).',
+    passiveUpgradedDesc: 'Ур.3: +20% скорости и -10% КД на 2.5с.',
+    ultimateName: 'Веерный залп',
+    ultimateDesc: 'Мгновенно выпускает 9 пробивающих стрел веером с гарантированным критом.',
+    ultimateCooldownMs: 8500,
+    styles: [
+      {
+        id: 'ranger_bow',
+        name: 'Охотничий лук',
+        description: 'Быстрые пробивающие стрелы с высоким шансом крита.',
+        startingSpell: 'arcane_bolt',
+        primaryAttack: 'arrow_shot',
+        unlockMasteryLevel: 1,
+      },
+      {
+        id: 'ranger_crossbow',
+        name: 'Огненный арбалет',
+        description: 'Тяжёлые болты + старт с Огненным шаром.',
+        startingSpell: 'fireball',
+        primaryAttack: 'arrow_shot',
+        unlockMasteryLevel: 2,
+      },
+    ],
+    baseStats: {
+      maxHp: 95,
+      moveSpeed: 220,
+      baseDamage: 15,
+      critChance: 0.28,
+      dashCooldownMs: 1150,
+    },
+  },
+
+  vampire: {
+    id: 'vampire',
+    implemented: false,
+    name: 'Вампир',
+    roleTitle: 'Вампиризм и риск',
+    description: 'Лечится от крови врагов и наносит тем больше урона, чем ниже HP.',
+    idleTexture: 'knight_0',
+    walkAnimKey: 'knight_walk',
+    accentColor: 0xe63946,
+    unlockRule: {
+      type: 'kills_or_gold',
+      totalKills: 150,
+      goldCost: 140,
+      label: '150 убийств или 140g (Шаг 2)',
+    },
+    passiveName: 'Жажда крови',
+    passiveDesc: 'Лечит HP с критов/убийств и даёт до +45% урона при низком HP.',
+    passiveUpgradedDesc: 'Ур.3: Усиленный вампиризм и до +65% урона на грани смерти.',
+    ultimateName: 'Кровавый рой',
+    ultimateDesc: 'Неуязвимость в стае летучих мышей + вытягивание HP у врагов вокруг.',
+    ultimateCooldownMs: 11000,
+    styles: [
+      {
+        id: 'vampire_claws',
+        name: 'Кровавые когти',
+        description: 'Сверхбыстрые разрывающие удары в ближнем бою.',
+        startingSpell: 'orbital_blades',
+        primaryAttack: 'blood_claws',
+        unlockMasteryLevel: 1,
+      },
+      {
+        id: 'vampire_daggers',
+        name: 'Алые кинжалы',
+        description: 'Веерный бросок кровоточащих кинжалов.',
+        startingSpell: 'arcane_bolt',
+        primaryAttack: 'blood_daggers',
+        unlockMasteryLevel: 2,
+      },
+    ],
+    baseStats: {
+      maxHp: 90,
+      moveSpeed: 214,
+      baseDamage: 17,
+      critChance: 0.2,
+      dashCooldownMs: 1200,
+    },
+  },
+
+  necromancer: {
+    id: 'necromancer',
+    implemented: false,
+    name: 'Некромант',
+    roleTitle: 'Призыв скелетов',
+    description: 'Поднимает армию дружественных скелетов-миньонов из павших врагов.',
+    idleTexture: 'mage_0',
+    walkAnimKey: 'mage_walk',
+    accentColor: 0xc77dff,
+    unlockRule: {
+      type: 'boss_or_gold',
+      bossKills: 1,
+      goldCost: 180,
+      label: 'Убей босса или 180g (Шаг 3)',
+    },
+    passiveName: 'Жатва душ',
+    passiveDesc: '22% шанс поднять скелета-миньона на месте убитого врага (до 6).',
+    passiveUpgradedDesc: 'Ур.3: 32% шанс призыва и +2 к лимиту скелетов.',
+    ultimateName: 'Зов легиона',
+    ultimateDesc: 'Призывает 3 скелетов (или взрывает текущих в некро-AoE при лимите).',
+    ultimateCooldownMs: 11500,
+    styles: [
+      {
+        id: 'necro_bone',
+        name: 'Костяной посох',
+        description: 'Проклятые костяные заряды с высоким уроном.',
+        startingSpell: 'arcane_bolt',
+        primaryAttack: 'bone_bolt',
+        unlockMasteryLevel: 1,
+      },
+      {
+        id: 'necro_swarm',
+        name: 'Жезл Роя',
+        description: '+2 к максимуму скелетов и старт с Кольцом мороза.',
+        startingSpell: 'frost_ring',
+        primaryAttack: 'bone_bolt',
+        unlockMasteryLevel: 2,
+        bonuses: { extraMinions: 2 },
+      },
+    ],
+    baseStats: {
+      maxHp: 95,
+      moveSpeed: 196,
+      baseDamage: 13,
+      critChance: 0.14,
+      dashCooldownMs: 1380,
+    },
+  },
+
+  alchemist: {
+    id: 'alchemist',
+    implemented: false,
+    name: 'Чумной алхимик',
+    roleTitle: 'Кислотные лужи и DoT',
+    description: 'Заливает склеп ядовитыми лужами, ослабляя и растворяя толпы врагов.',
+    idleTexture: 'mage_0',
+    walkAnimKey: 'mage_walk',
+    accentColor: 0xa2ff54,
+    unlockRule: {
+      type: 'level_or_gold',
+      metaLevel: 4,
+      goldCost: 150,
+      label: 'Ур. охотника 4 или 150g (Шаг 3)',
+    },
+    passiveName: 'Токсичная реакция',
+    passiveDesc: 'Враги в лужах замедляются и получают +25% урона от всех атак.',
+    passiveUpgradedDesc: 'Ур.3: +40% уязвимости в лужах и длительнее горение кислоты.',
+    ultimateName: 'Залп чумных колб',
+    ultimateDesc: 'Швыряет 5 склянок вокруг себя, создавая море токсичных луж.',
+    ultimateCooldownMs: 9500,
+    styles: [
+      {
+        id: 'alch_acid',
+        name: 'Кислотные склянки',
+        description: 'Бросает колбы, оставляющие едкие лужи на полу.',
+        startingSpell: 'frost_ring',
+        primaryAttack: 'acid_flask',
+        unlockMasteryLevel: 1,
+      },
+      {
+        id: 'alch_pyro',
+        name: 'Алхимический огонь',
+        description: 'Кислотные склянки + старт с Огненным шаром.',
+        startingSpell: 'fireball',
+        primaryAttack: 'acid_flask',
+        unlockMasteryLevel: 2,
+      },
+    ],
+    baseStats: {
+      maxHp: 110,
+      moveSpeed: 198,
+      baseDamage: 15,
+      critChance: 0.14,
+      dashCooldownMs: 1350,
+    },
+  },
+};
+
+export function getHeroStyle(
+  classId: HeroClassId,
+  styleId: string | undefined
+): WeaponStyleDefinition {
+  const def = HERO_CLASSES[classId];
+  return def.styles.find((s) => s.id === styleId) ?? def.styles[0];
+}

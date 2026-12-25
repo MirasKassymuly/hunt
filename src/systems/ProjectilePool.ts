@@ -4,6 +4,7 @@ export interface PooledProjectile extends Phaser.Physics.Arcade.Image {
   lifeMs: number;
   damage: number;
   pierceLeft: number;
+  isEmpowered: boolean;
   hitTargets: Set<object>;
 }
 
@@ -43,7 +44,8 @@ export class ProjectilePool {
     speed: number,
     lifeMs: number,
     damage = 10,
-    pierce = 0
+    pierce = 0,
+    isEmpowered = false
   ): PooledProjectile | null {
     const proj = this.inactive.pop();
     if (!proj) return null;
@@ -52,9 +54,16 @@ export class ProjectilePool {
     proj.setPosition(x, y);
     proj.setDepth(9);
     proj.setRotation(angle);
+    proj.setScale(isEmpowered ? 1.45 : 1);
+    if (isEmpowered) {
+      proj.setTint(0xffe066);
+    } else {
+      proj.clearTint();
+    }
     proj.lifeMs = lifeMs;
     proj.damage = damage;
     proj.pierceLeft = pierce;
+    proj.isEmpowered = isEmpowered;
     proj.hitTargets.clear();
 
     const body = proj.body as Phaser.Physics.Arcade.Body;
@@ -105,12 +114,17 @@ export class ProjectilePool {
   public destroy(): void {
     this.active.length = 0;
     this.inactive.length = 0;
-    this.group.clear(true, true);
+    if (this.group && this.group.children) {
+      this.group.clear(true, true);
+    }
   }
 
   private deactivate(proj: PooledProjectile): void {
     proj.setActive(false).setVisible(false);
+    proj.clearTint();
+    proj.setScale(1);
     proj.lifeMs = 0;
+    proj.isEmpowered = false;
     proj.hitTargets.clear();
     const body = proj.body as Phaser.Physics.Arcade.Body;
     body.stop();

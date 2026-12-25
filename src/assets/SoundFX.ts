@@ -25,7 +25,10 @@ export type SfxName =
   | 'lightning'
   | 'frost'
   | 'blade'
-  | 'cardPick';
+  | 'cardPick'
+  | 'nova'
+  | 'whirlwind'
+  | 'thorns';
 
 interface SfxOptions {
   pitchSemitones?: number;
@@ -328,6 +331,39 @@ class SoundFXManager {
           duration: 0.13,
           gain: 0.12 * vol,
         });
+        break;
+
+      case 'nova':
+        this.playNoise(ctx, { duration: 0.28, gain: 0.18 * vol, highpass: 300 });
+        this.playTone(ctx, {
+          type: 'sawtooth',
+          freqStart: 420 * pitchMult,
+          freqEnd: 58 * pitchMult,
+          duration: 0.34,
+          gain: 0.16 * vol,
+        });
+        break;
+
+      case 'whirlwind':
+        this.playNoise(ctx, { duration: 0.16, gain: 0.12 * vol, highpass: 1000 });
+        this.playTone(ctx, {
+          type: 'triangle',
+          freqStart: 320 * pitchMult,
+          freqEnd: 620 * pitchMult,
+          duration: 0.15,
+          gain: 0.11 * vol,
+        });
+        break;
+
+      case 'thorns':
+        this.playTone(ctx, {
+          type: 'square',
+          freqStart: 340 * pitchMult,
+          freqEnd: 120 * pitchMult,
+          duration: 0.14,
+          gain: 0.13 * vol,
+        });
+        this.playNoise(ctx, { duration: 0.1, gain: 0.1 * vol, highpass: 1400 });
         break;
     }
   }

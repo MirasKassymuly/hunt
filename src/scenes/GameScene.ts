@@ -9,6 +9,7 @@ import { DamageNumbers } from '../systems/DamageNumbers';
 import { EnemyPool, type PooledEnemy } from '../systems/EnemyPool';
 import { PickupSystem } from '../systems/PickupSystem';
 import { ProjectilePool, type PooledProjectile } from '../systems/ProjectilePool';
+import { UltimateSystem } from '../systems/UltimateSystem';
 import { WaveDirector } from '../systems/WaveDirector';
 import { WeaponSystem } from '../systems/WeaponSystem';
 import {
@@ -37,6 +38,7 @@ export class GameScene extends Phaser.Scene {
   private damageNumbers!: DamageNumbers;
   private waveDirector!: WaveDirector;
   private weaponSystem!: WeaponSystem;
+  private ultimateSystem!: UltimateSystem;
 
   private sparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private dashDustEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -50,6 +52,7 @@ export class GameScene extends Phaser.Scene {
   private levelingUp = false;
   private pendingLevelUps = 0;
   private gameEnded = false;
+  private bossKills = 0;
   private killStreak = 0;
   private killStreakResetMs = 0;
 
@@ -62,10 +65,12 @@ export class GameScene extends Phaser.Scene {
     this.levelingUp = false;
     this.pendingLevelUps = 0;
     this.gameEnded = false;
+    this.bossKills = 0;
     this.killStreak = 0;
     this.killStreakResetMs = 0;
     this.physics.world.resume();
     this.anims.resumeAll();
+    this.input.mouse?.disableContextMenu();
 
     const worldBounds = new Phaser.Geom.Rectangle(
       ARENA_MARGIN,
@@ -95,17 +100,34 @@ export class GameScene extends Phaser.Scene {
     this.pillars = this.physics.add.staticGroup();
     this.buildArenaLayout();
 
-    // Entities & zero-GC systems (applying selected class + meta bonuses)
+    // Entities & zero-GC systems (selected class + weapon style + meta + class mastery)
     const selectedClass = metaProgression.save.selectedClass;
+    const selectedStyleId = metaProgression.getSelectedStyleId(selectedClass);
     const metaBonuses = metaProgression.getComputedBonuses();
-    this.player = new Player(this, ARENA_WIDTH / 2, ARENA_HEIGHT / 2, selectedClass, metaBonuses);
+    const masteryBonuses = metaProgression.getClassMasteryBonuses(selectedClass);
+
+    this.player = new Player(
+      this,
+      ARENA_WIDTH / 2,
+      ARENA_HEIGHT / 2,
+      selectedClass,
+      selectedStyleId,
+      metaBonuses,
+      masteryBonuses
+    );
     this.boltPool = new ProjectilePool(this, 'arcane_bolt', 160, worldBounds);
     this.enemySpitPool = new ProjectilePool(this, 'llama_spit', 80, worldBounds);
     this.enemyPool = new EnemyPool(this, 160);
     this.pickupSystem = new PickupSystem(this, 260);
     this.damageNumbers = new DamageNumbers(this, 64);
     this.waveDirector = new WaveDirector(worldBounds);
-    this.weaponSystem = new WeaponSystem(this, worldBounds, this.player.heroClass.startingSpell);
+    this.weaponSystem = new WeaponSystem(
+      this,
+      worldBounds,
+      selectedClass,
+      this.player.weaponStyle.startingSpell
+    );
+    this.ultimateSystem = new UltimateSystem(this);
 
     // Zero-GC particle emitters
     this.sparkEmitter = this.add
@@ -140,7 +162,7 @@ export class GameScene extends Phaser.Scene {
       })
       .setDepth(15);
 
-    // Subtle rising warm crypt embers for atmospheric depth
+    // Subtle rising warm crypt embers
     this.add
       .particles(0, 0, 'pixel_dot', {
         x: { min: ARENA_MARGIN, max: ARENA_WIDTH - ARENA_MARGIN },
@@ -156,14 +178,12 @@ export class GameScene extends Phaser.Scene {
       })
       .setDepth(4);
 
-    // Start subtle dark-fantasy ambient bass pulse
     soundFX.startAmbient();
 
     // Collisions & Overlaps
     this.physics.add.collider(this.player.sprite, this.pillars);
     this.physics.add.collider(this.enemyPool.group, this.pillars);
 
-    // Player bolts vs pillars
     this.physics.add.overlap(this.boltPool.group, this.pillars, (projObj) => {
       const bolt = projObj as PooledProjectile;
       if (!bolt.active) return;
@@ -171,14 +191,12 @@ export class GameScene extends Phaser.Scene {
       this.boltPool.release(bolt);
     });
 
-    // Fireballs vs pillars (explode!)
     this.physics.add.overlap(this.weaponSystem.fireballPool.group, this.pillars, (projObj) => {
       const fb = projObj as PooledProjectile;
       if (!fb.active) return;
       this.weaponSystem.explodeFireball(fb, this.enemyPool, this.getWeaponFxCallbacks());
     });
 
-    // Enemy spit vs pillars
     this.physics.add.overlap(this.enemySpitPool.group, this.pillars, (projObj) => {
       const spit = projObj as PooledProjectile;
       if (!spit.active) return;
@@ -186,7 +204,6 @@ export class GameScene extends Phaser.Scene {
       this.enemySpitPool.release(spit);
     });
 
-    // Player bolts vs enemies
     this.physics.add.overlap(this.boltPool.group, this.enemyPool.group, (projObj, enemyObj) => {
       const bolt = projObj as PooledProjectile;
       const enemy = enemyObj as PooledEnemy;
@@ -196,7 +213,6 @@ export class GameScene extends Phaser.Scene {
       this.handleBoltHitEnemy(bolt, enemy);
     });
 
-    // Fireballs vs enemies (AoE detonation!)
     this.physics.add.overlap(
       this.weaponSystem.fireballPool.group,
       this.enemyPool.group,
@@ -208,14 +224,12 @@ export class GameScene extends Phaser.Scene {
       }
     );
 
-    // Enemy contact vs player
     this.physics.add.overlap(this.player.sprite, this.enemyPool.group, (_pObj, enemyObj) => {
       const enemy = enemyObj as PooledEnemy;
       if (!enemy.active) return;
       this.damagePlayer(enemy.contactDamage, enemy.x, enemy.y);
     });
 
-    // Llama spit vs player
     this.physics.add.overlap(this.player.sprite, this.enemySpitPool.group, (_pObj, projObj) => {
       const spit = projObj as PooledProjectile;
       if (!spit.active) return;
@@ -247,6 +261,12 @@ export class GameScene extends Phaser.Scene {
       event.preventDefault();
       if (!this.isSimulationFrozen()) this.player.toggleAimMode();
     });
+    this.input.keyboard?.on('keydown-E', () => this.tryActivateUltimate());
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.rightButtonDown()) {
+        this.tryActivateUltimate();
+      }
+    });
     this.input.keyboard?.on('keydown-M', () => soundFX.toggleMute());
     this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
     this.input.keyboard?.on('keydown-P', () => this.togglePause());
@@ -276,6 +296,7 @@ export class GameScene extends Phaser.Scene {
       this.pickupSystem.destroy();
       this.damageNumbers.destroy();
       this.weaponSystem.destroy();
+      this.ultimateSystem.destroy();
       this.player.destroy();
     });
   }
@@ -300,7 +321,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Determine aim target
+    // Aim target
     const pointer = this.input.activePointer;
     const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     this.crosshair.setPosition(worldPoint.x, worldPoint.y);
@@ -334,23 +355,10 @@ export class GameScene extends Phaser.Scene {
       this.aimTarget.y
     );
 
-    // Update player & fire class primary attack (Mage bolts OR Knight cleave + optional unlocked bolts)
+    // Player movement & primary attack
     this.player.update(clampedDelta, this.aimTarget, primaryCooldownMs, {
       onFire: (x, y, angle) => {
-        if (this.player.heroClass.primaryAttack === 'sword_slash') {
-          this.weaponSystem.performSwordSlash(
-            this.player,
-            angle,
-            this.enemyPool,
-            this.getWeaponFxCallbacks()
-          );
-          if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
-            this.fireArcaneBoltFan(x, y, angle);
-          }
-        } else {
-          soundFX.play('bolt');
-          this.fireArcaneBoltFan(x, y, angle);
-        }
+        this.handlePrimaryAttack(x, y, angle);
         this.cameraJuice.addDirectionalKick(angle, 1.5);
       },
       onDashStart: (x, y, angle) => {
@@ -360,16 +368,12 @@ export class GameScene extends Phaser.Scene {
       },
     });
 
-    // Update autonomous spells (Fireball, Orbital Blades, Chain Lightning, Frost Ring)
-    this.weaponSystem.update(
-      clampedDelta,
-      this.player,
-      aimAngle,
-      this.enemyPool,
-      this.getWeaponFxCallbacks()
-    );
+    // Autonomous spells & Active Ultimate updates
+    const fx = this.getWeaponFxCallbacks();
+    this.weaponSystem.update(clampedDelta, this.player, aimAngle, this.enemyPool, fx);
+    this.ultimateSystem.update(clampedDelta, this.player, this.enemyPool, fx);
 
-    // Endless Wave Director spawns
+    // Endless Wave Director
     const spawns = this.waveDirector.update(
       clampedDelta,
       this.cameras.main.worldView,
@@ -388,7 +392,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Update enemies
+    // Enemies
     this.enemyPool.update(clampedDelta, this.player.sprite.x, this.player.sprite.y, {
       onEnemyShoot: (x, y, angle, speed, damage) => {
         this.enemySpitPool.spawn(x, y, angle, speed, 2100, damage, 0);
@@ -408,11 +412,11 @@ export class GameScene extends Phaser.Scene {
       },
     });
 
-    // Update projectiles
+    // Projectiles
     this.boltPool.update(clampedDelta, (x, y) => this.onBoltImpact(x, y));
     this.enemySpitPool.update(clampedDelta, (x, y) => this.spawnSpitSplash(x, y));
 
-    // Update pickups
+    // Pickups
     const collected = this.pickupSystem.update(
       clampedDelta,
       this.player.sprite.x,
@@ -440,6 +444,51 @@ export class GameScene extends Phaser.Scene {
 
     this.damageNumbers.update(clampedDelta);
     this.pushHudSnapshot();
+  }
+
+  private tryActivateUltimate(): void {
+    if (this.isSimulationFrozen()) return;
+    this.ultimateSystem.tryActivate(
+      this.player,
+      this.weaponSystem,
+      this.enemyPool,
+      this.getWeaponFxCallbacks()
+    );
+  }
+
+  private handlePrimaryAttack(x: number, y: number, angle: number): void {
+    if (this.player.weaponStyle.primaryAttack === 'sword_slash') {
+      this.weaponSystem.performSwordSlash(
+        this.player,
+        angle,
+        this.enemyPool,
+        this.getWeaponFxCallbacks()
+      );
+      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
+        this.fireArcaneBoltFan(x, y, angle, false);
+      }
+      return;
+    }
+
+    // Mage Arcane Resonance passive: every 5th (or 4th at Mastery Lv.3+) shot is empowered!
+    const isMage = this.player.heroClass.id === 'mage';
+    const cadence = this.player.masteryBonuses.passiveUpgraded ? 4 : 5;
+    const isResonance = isMage && this.player.primaryShotCount % cadence === 0;
+
+    soundFX.play('bolt', { pitchSemitones: isResonance ? 5 : 0 });
+    this.fireArcaneBoltFan(x, y, angle, isResonance);
+
+    // Mage exclusive upgrade: Double Echo multicast chance
+    if (isMage) {
+      const echoLvl = this.weaponSystem.getClassUpgradeLevel('cls_mage_multicast');
+      if (echoLvl > 0 && Math.random() < echoLvl * 0.18) {
+        this.time.delayedCall(90, () => {
+          if (this.isSimulationFrozen() || this.player.isDead) return;
+          soundFX.play('bolt', { pitchSemitones: 3, volume: 0.7 });
+          this.fireArcaneBoltFan(this.player.sprite.x, this.player.sprite.y, angle, false);
+        });
+      }
+    }
   }
 
   private isSimulationFrozen(): boolean {
@@ -477,7 +526,11 @@ export class GameScene extends Phaser.Scene {
       onPick: (upgradeId: UpgradeId) => {
         this.weaponSystem.applyUpgrade(upgradeId, this.player);
         const def = UPGRADE_REGISTRY[upgradeId];
-        this.events.emit(HUD_BANNER_EVENT, `${def.name.toUpperCase()}!`, '#7cf0ff');
+        this.events.emit(
+          HUD_BANNER_EVENT,
+          `${def.name.toUpperCase()}!`,
+          def.kind === 'class' ? '#ffe066' : '#7cf0ff'
+        );
 
         this.levelingUp = false;
         if (this.pendingLevelUps > 0) {
@@ -494,8 +547,15 @@ export class GameScene extends Phaser.Scene {
     this.scene.launch('LevelUpScene', data);
   }
 
-  private fireArcaneBoltFan(x: number, y: number, angle: number): void {
+  private fireArcaneBoltFan(
+    x: number,
+    y: number,
+    angle: number,
+    empowered: boolean
+  ): void {
     const boltProfile = this.weaponSystem.getArcaneBoltProfile(this.player);
+    const dmgMult = empowered ? (this.player.masteryBonuses.passiveUpgraded ? 2.2 : 2.0) : 1;
+    const dmg = Math.round(boltProfile.damage * dmgMult);
     const count = boltProfile.count;
     const startOffset = -((count - 1) * boltProfile.spreadRad) / 2;
     for (let i = 0; i < count; i++) {
@@ -506,8 +566,9 @@ export class GameScene extends Phaser.Scene {
         a,
         boltProfile.speed,
         BOLT_LIFETIME_MS,
-        boltProfile.damage,
-        boltProfile.pierce
+        dmg,
+        boltProfile.pierce,
+        empowered
       );
     }
   }
@@ -532,8 +593,23 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleBoltHitEnemy(bolt: PooledProjectile, enemy: PooledEnemy): void {
-    this.sparkEmitter.explode(6, bolt.x, bolt.y);
-    this.applyCombatDamage(enemy, bolt.damage, bolt.rotation, 165, true);
+    const bx = bolt.x;
+    const by = bolt.y;
+    const wasEmpowered = bolt.isEmpowered;
+
+    this.sparkEmitter.explode(wasEmpowered ? 10 : 6, bx, by);
+    this.applyCombatDamage(enemy, bolt.damage, bolt.rotation, wasEmpowered ? 230 : 165, true);
+
+    if (wasEmpowered) {
+      bolt.isEmpowered = false; // Trigger resonance wave once per empowered bolt
+      this.weaponSystem.triggerMageResonanceBlast(
+        bx,
+        by,
+        this.player,
+        this.enemyPool,
+        this.getWeaponFxCallbacks()
+      );
+    }
 
     if (bolt.pierceLeft > 0) {
       bolt.pierceLeft--;
@@ -557,7 +633,12 @@ export class GameScene extends Phaser.Scene {
     const ex = enemy.x;
     const ey = enemy.y;
     const def = enemy.def;
-    const killed = this.enemyPool.applyDamage(enemy, dmg, hitAngle, isCrit ? knockback * 1.35 : knockback);
+    const killed = this.enemyPool.applyDamage(
+      enemy,
+      dmg,
+      hitAngle,
+      isCrit ? knockback * 1.35 : knockback
+    );
 
     this.damageNumbers.spawn(ex, ey - 10, isCrit ? `${dmg}!` : `${dmg}`, isCrit ? 'crit' : 'normal');
 
@@ -590,6 +671,7 @@ export class GameScene extends Phaser.Scene {
     soundFX.play('kill', { pitchSemitones: Math.min(8, this.killStreak * 0.65) });
     this.cameraJuice.addTrauma(isBoss ? 0.65 : 0.12);
     if (isBoss) {
+      this.bossKills++;
       this.cameraJuice.triggerHitstop(85);
       this.events.emit(HUD_BANNER_EVENT, 'БОСС ПОВЕРЖЕН!', '#ffd166');
     }
@@ -632,6 +714,15 @@ export class GameScene extends Phaser.Scene {
     this.cameraJuice.addTrauma(0.45);
     this.cameras.main.flash(110, 160, 20, 35, false);
 
+    // Knight passive: Cursed Armor thorns burst on taking damage
+    if (this.player.heroClass.id === 'knight' && !this.player.isDead) {
+      this.weaponSystem.triggerKnightThornsBurst(
+        this.player,
+        this.enemyPool,
+        this.getWeaponFxCallbacks()
+      );
+    }
+
     if (this.player.isDead) {
       this.triggerGameOver();
     }
@@ -647,8 +738,10 @@ export class GameScene extends Phaser.Scene {
     this.pushHudSnapshot();
 
     const summary: RunSummaryData = {
+      classId: this.player.heroClass.id,
       elapsedSec: this.waveDirector.elapsedSeconds,
       kills: this.player.kills,
+      bossKills: this.bossKills,
       level: this.player.level,
       gold: this.player.gold,
     };
@@ -699,7 +792,8 @@ export class GameScene extends Phaser.Scene {
         this.player.sprite.x,
         this.player.sprite.y
       ),
-      this.weaponSystem.getHudSpells()
+      this.weaponSystem.getHudSpells(),
+      this.ultimateSystem.getHudSnapshot(this.player)
     );
     this.events.emit(HUD_UPDATE_EVENT, snap);
   }

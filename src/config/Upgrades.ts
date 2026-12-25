@@ -1,3 +1,10 @@
+import type { HeroClassId } from './Classes';
+import {
+  CLASS_UPGRADES,
+  getClassUpgradeIdsFor,
+  type ClassUpgradeId,
+} from './ClassUpgrades';
+
 export type SpellId =
   | 'arcane_bolt'
   | 'fireball'
@@ -14,16 +21,15 @@ export type PassiveId =
   | 'magnet'
   | 'quick_dash';
 
-export type UpgradeId = SpellId | PassiveId | 'fallback_boon';
+export type UpgradeId = SpellId | PassiveId | ClassUpgradeId | 'fallback_boon';
 
 export interface UpgradeDefinition {
   id: UpgradeId;
-  kind: 'spell' | 'passive' | 'fallback';
+  kind: 'spell' | 'passive' | 'class' | 'fallback';
   name: string;
   iconKey: string;
   accentColor: number;
   maxLevel: number;
-  /** Returns description for the NEXT level (nextLevel is 1-based) */
   getDescription: (nextLevel: number) => string;
 }
 
@@ -45,7 +51,7 @@ export const PASSIVE_IDS: PassiveId[] = [
   'quick_dash',
 ];
 
-export const UPGRADE_REGISTRY: Record<UpgradeId, UpgradeDefinition> = {
+const BASE_UPGRADES: Record<SpellId | PassiveId | 'fallback_boon', UpgradeDefinition> = {
   arcane_bolt: {
     id: 'arcane_bolt',
     kind: 'spell',
@@ -250,6 +256,24 @@ export const UPGRADE_REGISTRY: Record<UpgradeId, UpgradeDefinition> = {
   },
 };
 
+export const UPGRADE_REGISTRY: Record<UpgradeId, UpgradeDefinition> = {
+  ...BASE_UPGRADES,
+  ...(Object.fromEntries(
+    Object.values(CLASS_UPGRADES).map((def) => [
+      def.id,
+      {
+        id: def.id,
+        kind: 'class' as const,
+        name: def.name,
+        iconKey: def.iconKey,
+        accentColor: def.accentColor,
+        maxLevel: def.maxLevel,
+        getDescription: def.getDescription,
+      },
+    ])
+  ) as Record<ClassUpgradeId, UpgradeDefinition>),
+};
+
 export interface UpgradeChoice {
   def: UpgradeDefinition;
   currentLevel: number;
@@ -258,8 +282,10 @@ export interface UpgradeChoice {
 }
 
 export function rollUpgradeChoices(
+  heroClassId: HeroClassId,
   spellLevels: Record<SpellId, number>,
   passiveLevels: Record<PassiveId, number>,
+  classUpgradeLevels: Partial<Record<ClassUpgradeId, number>>,
   count = 3
 ): UpgradeChoice[] {
   const candidates: UpgradeChoice[] = [];
@@ -268,12 +294,7 @@ export function rollUpgradeChoices(
     const cur = spellLevels[id] ?? 0;
     const def = UPGRADE_REGISTRY[id];
     if (cur < def.maxLevel) {
-      candidates.push({
-        def,
-        currentLevel: cur,
-        nextLevel: cur + 1,
-        isNew: cur === 0,
-      });
+      candidates.push({ def, currentLevel: cur, nextLevel: cur + 1, isNew: cur === 0 });
     }
   }
 
@@ -281,12 +302,16 @@ export function rollUpgradeChoices(
     const cur = passiveLevels[id] ?? 0;
     const def = UPGRADE_REGISTRY[id];
     if (cur < def.maxLevel) {
-      candidates.push({
-        def,
-        currentLevel: cur,
-        nextLevel: cur + 1,
-        isNew: cur === 0,
-      });
+      candidates.push({ def, currentLevel: cur, nextLevel: cur + 1, isNew: cur === 0 });
+    }
+  }
+
+  // Mix in exclusive upgrades for the active hero class
+  for (const id of getClassUpgradeIdsFor(heroClassId)) {
+    const cur = classUpgradeLevels[id] ?? 0;
+    const def = UPGRADE_REGISTRY[id];
+    if (cur < def.maxLevel) {
+      candidates.push({ def, currentLevel: cur, nextLevel: cur + 1, isNew: cur === 0 });
     }
   }
 
@@ -300,7 +325,6 @@ export function rollUpgradeChoices(
 
   const picked = candidates.slice(0, count);
 
-  // If player maxed nearly everything, pad with fallback boon
   while (picked.length < count) {
     picked.push({
       def: UPGRADE_REGISTRY.fallback_boon,
