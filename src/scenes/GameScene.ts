@@ -48,11 +48,13 @@ export class GameScene extends Phaser.Scene {
   private autoLockRing!: Phaser.GameObjects.Arc;
 
   private readonly aimTarget = new Phaser.Math.Vector2();
+  private lastAimAngle = 0;
   private paused = false;
   private levelingUp = false;
   private pendingLevelUps = 0;
   private gameEnded = false;
   private bossKills = 0;
+  private vampireCritCounter = 0;
   private killStreak = 0;
   private killStreakResetMs = 0;
 
@@ -66,6 +68,7 @@ export class GameScene extends Phaser.Scene {
     this.pendingLevelUps = 0;
     this.gameEnded = false;
     this.bossKills = 0;
+    this.vampireCritCounter = 0;
     this.killStreak = 0;
     this.killStreakResetMs = 0;
     this.physics.world.resume();
@@ -197,6 +200,22 @@ export class GameScene extends Phaser.Scene {
       this.weaponSystem.explodeFireball(fb, this.enemyPool, this.getWeaponFxCallbacks());
     });
 
+    this.physics.add.overlap(this.weaponSystem.arrowPool.group, this.pillars, (projObj) => {
+      const arrow = projObj as PooledProjectile;
+      if (!arrow.active) return;
+      this.hitBloodEmitter.setParticleTint(0xa6ff96);
+      this.hitBloodEmitter.explode(5, arrow.x, arrow.y);
+      this.weaponSystem.arrowPool.release(arrow);
+    });
+
+    this.physics.add.overlap(this.weaponSystem.daggerPool.group, this.pillars, (projObj) => {
+      const dagger = projObj as PooledProjectile;
+      if (!dagger.active) return;
+      this.hitBloodEmitter.setParticleTint(0xff2a4b);
+      this.hitBloodEmitter.explode(5, dagger.x, dagger.y);
+      this.weaponSystem.daggerPool.release(dagger);
+    });
+
     this.physics.add.overlap(this.enemySpitPool.group, this.pillars, (projObj) => {
       const spit = projObj as PooledProjectile;
       if (!spit.active) return;
@@ -221,6 +240,48 @@ export class GameScene extends Phaser.Scene {
         const enemy = enemyObj as PooledEnemy;
         if (!fb.active || !enemy.active) return;
         this.weaponSystem.explodeFireball(fb, this.enemyPool, this.getWeaponFxCallbacks());
+      }
+    );
+
+    // Ranger arrows vs enemies
+    this.physics.add.overlap(
+      this.weaponSystem.arrowPool.group,
+      this.enemyPool.group,
+      (projObj, enemyObj) => {
+        const arrow = projObj as PooledProjectile;
+        const enemy = enemyObj as PooledEnemy;
+        if (!arrow.active || !enemy.active) return;
+        if (arrow.hitTargets.has(enemy)) return;
+        arrow.hitTargets.add(enemy);
+        this.hitBloodEmitter.setParticleTint(0xa6ff96);
+        this.hitBloodEmitter.explode(5, arrow.x, arrow.y);
+        this.applyCombatDamage(enemy, arrow.damage, arrow.rotation, 145, true, arrow.isEmpowered);
+        if (arrow.pierceLeft > 0) {
+          arrow.pierceLeft--;
+        } else {
+          this.weaponSystem.arrowPool.release(arrow);
+        }
+      }
+    );
+
+    // Vampire daggers vs enemies
+    this.physics.add.overlap(
+      this.weaponSystem.daggerPool.group,
+      this.enemyPool.group,
+      (projObj, enemyObj) => {
+        const dagger = projObj as PooledProjectile;
+        const enemy = enemyObj as PooledEnemy;
+        if (!dagger.active || !enemy.active) return;
+        if (dagger.hitTargets.has(enemy)) return;
+        dagger.hitTargets.add(enemy);
+        this.hitBloodEmitter.setParticleTint(0xe63946);
+        this.hitBloodEmitter.explode(5, dagger.x, dagger.y);
+        this.applyCombatDamage(enemy, dagger.damage, dagger.rotation, 120, true, false);
+        if (dagger.pierceLeft > 0) {
+          dagger.pierceLeft--;
+        } else {
+          this.weaponSystem.daggerPool.release(dagger);
+        }
       }
     );
 
@@ -273,11 +334,25 @@ export class GameScene extends Phaser.Scene {
 
     const onToggleMute = () => soundFX.toggleMute();
     const onReturnMenu = () => {
+      if (this.gameEnded) return;
+      this.gameEnded = true;
+      this.paused = false;
+      soundFX.stopAmbient();
+      this.anims.resumeAll();
       if (this.scene.isActive('LevelUpScene')) {
         this.scene.stop('LevelUpScene');
       }
+      const summary: RunSummaryData = {
+        classId: this.player.heroClass.id,
+        elapsedSec: this.waveDirector.elapsedSeconds,
+        kills: this.player.kills,
+        bossKills: this.bossKills,
+        level: this.player.level,
+        gold: this.player.gold,
+        extracted: true,
+      };
       this.scene.stop('HudScene');
-      this.scene.start('MenuScene');
+      this.scene.start('GameOverScene', summary);
     };
     this.events.on(HUD_TOGGLE_MUTE_EVENT, onToggleMute);
     this.events.on(HUD_RETURN_MENU_EVENT, onReturnMenu);
@@ -354,6 +429,7 @@ export class GameScene extends Phaser.Scene {
       this.aimTarget.x,
       this.aimTarget.y
     );
+    this.lastAimAngle = aimAngle;
 
     // Player movement & primary attack
     this.player.update(clampedDelta, this.aimTarget, primaryCooldownMs, {
@@ -371,7 +447,7 @@ export class GameScene extends Phaser.Scene {
     // Autonomous spells & Active Ultimate updates
     const fx = this.getWeaponFxCallbacks();
     this.weaponSystem.update(clampedDelta, this.player, aimAngle, this.enemyPool, fx);
-    this.ultimateSystem.update(clampedDelta, this.player, this.enemyPool, fx);
+    this.ultimateSystem.update(clampedDelta, this.player, this.weaponSystem, this.enemyPool, fx);
 
     // Endless Wave Director
     const spawns = this.waveDirector.update(
@@ -450,6 +526,7 @@ export class GameScene extends Phaser.Scene {
     if (this.isSimulationFrozen()) return;
     this.ultimateSystem.tryActivate(
       this.player,
+      this.lastAimAngle,
       this.weaponSystem,
       this.enemyPool,
       this.getWeaponFxCallbacks()
@@ -457,13 +534,45 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handlePrimaryAttack(x: number, y: number, angle: number): void {
-    if (this.player.weaponStyle.primaryAttack === 'sword_slash') {
+    const atk = this.player.weaponStyle.primaryAttack;
+
+    if (atk === 'sword_slash') {
       this.weaponSystem.performSwordSlash(
         this.player,
         angle,
         this.enemyPool,
         this.getWeaponFxCallbacks()
       );
+      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
+        this.fireArcaneBoltFan(x, y, angle, false);
+      }
+      return;
+    }
+
+    if (atk === 'arrow_shot') {
+      soundFX.play('bow', { pitchSemitones: Phaser.Math.Between(-2, 2) });
+      this.weaponSystem.fireRangerArrows(x, y, angle, this.player, 1, 0.1, false);
+      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
+        this.fireArcaneBoltFan(x, y, angle, false);
+      }
+      return;
+    }
+
+    if (atk === 'blood_claws') {
+      this.weaponSystem.performBloodClaws(
+        this.player,
+        angle,
+        this.enemyPool,
+        this.getWeaponFxCallbacks()
+      );
+      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
+        this.fireArcaneBoltFan(x, y, angle, false);
+      }
+      return;
+    }
+
+    if (atk === 'blood_daggers') {
+      this.weaponSystem.fireBloodDaggers(x, y, angle, this.player);
       if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
         this.fireArcaneBoltFan(x, y, angle, false);
       }
@@ -580,14 +689,25 @@ export class GameScene extends Phaser.Scene {
         baseDamage: number,
         hitAngle: number,
         knockback: number,
-        allowCrit = true
+        allowCrit = true,
+        forceCrit = false
       ) => {
-        this.applyCombatDamage(enemy, baseDamage, hitAngle, knockback, allowCrit);
+        this.applyCombatDamage(enemy, baseDamage, hitAngle, knockback, allowCrit, forceCrit);
       },
       onCameraTrauma: (amount: number) => this.cameraJuice.addTrauma(amount),
       onExplosionSparks: (x: number, y: number, color: number, count: number) => {
         this.hitBloodEmitter.setParticleTint(color);
         this.hitBloodEmitter.explode(count, x, y);
+      },
+      onPlayerHeal: (healedAmount: number) => {
+        if (healedAmount <= 0) return;
+        soundFX.play('heal', { volume: 0.85 });
+        this.damageNumbers.spawn(
+          this.player.sprite.x,
+          this.player.sprite.y - 18,
+          `+${healedAmount}`,
+          'heal'
+        );
       },
     };
   }
@@ -623,12 +743,17 @@ export class GameScene extends Phaser.Scene {
     baseDamage: number,
     hitAngle: number,
     knockback: number,
-    allowCrit: boolean
+    allowCrit: boolean,
+    forceCrit = false
   ): void {
     if (!enemy.active) return;
 
-    const isCrit = allowCrit && Math.random() < this.player.critChance;
-    const dmg = Math.max(1, Math.round(baseDamage * (isCrit ? this.player.critMultiplier : 1)));
+    const isCrit = forceCrit || (allowCrit && Math.random() < this.player.critChance);
+    const vampMult = this.weaponSystem.getVampireLowHpDamageMult(this.player);
+    const dmg = Math.max(
+      1,
+      Math.round(baseDamage * vampMult * (isCrit ? this.player.critMultiplier : 1))
+    );
 
     const ex = enemy.x;
     const ey = enemy.y;
@@ -646,12 +771,44 @@ export class GameScene extends Phaser.Scene {
       soundFX.play('crit', { pitchSemitones: Phaser.Math.Between(-1, 2) });
       this.cameraJuice.addTrauma(0.18);
       this.cameraJuice.triggerHitstop(28);
+
+      // Ranger passive: Predator Instinct stacks speed & fire rate on every crit
+      if (this.player.heroClass.id === 'ranger') {
+        const frenzyLvl = this.weaponSystem.getClassUpgradeLevel('cls_ranger_frenzy');
+        const upgraded = this.player.masteryBonuses.passiveUpgraded;
+        const perStack = (upgraded ? 0.16 : 0.12) + frenzyLvl * 0.08;
+        this.player.triggerPredatorFrenzy(perStack, upgraded ? 2600 : 2200);
+      }
+
+      // Vampire passive: lifesteal proc on crits
+      if (this.player.heroClass.id === 'vampire') {
+        this.vampireCritCounter++;
+        const critCadence = this.player.masteryBonuses.passiveUpgraded ? 2 : 3;
+        if (this.vampireCritCounter % critCadence === 0) {
+          this.triggerVampireLifesteal();
+        }
+      }
     } else {
       soundFX.play('hit', { pitchSemitones: Phaser.Math.Between(-2, 2) });
     }
 
     if (killed) {
       this.onEnemyKilled(ex, ey, def.id, def.isBoss, def.xpValue, def.goldChance, def.goldValue);
+    }
+  }
+
+  private triggerVampireLifesteal(): void {
+    const fangsLvl = this.weaponSystem.getClassUpgradeLevel('cls_vampire_fangs');
+    const healAmt = 3 + fangsLvl * 2;
+    const healed = this.player.heal(healAmt);
+    if (healed > 0) {
+      soundFX.play('heal', { volume: 0.8 });
+      this.damageNumbers.spawn(
+        this.player.sprite.x,
+        this.player.sprite.y - 18,
+        `+${healed}`,
+        'heal'
+      );
     }
   }
 
@@ -667,6 +824,14 @@ export class GameScene extends Phaser.Scene {
     this.player.kills++;
     this.killStreak = Math.min(12, this.killStreak + 1);
     this.killStreakResetMs = 700;
+
+    // Vampire passive: lifesteal proc on kills
+    if (this.player.heroClass.id === 'vampire') {
+      const killCadence = this.player.masteryBonuses.passiveUpgraded ? 3 : 4;
+      if (this.player.kills % killCadence === 0) {
+        this.triggerVampireLifesteal();
+      }
+    }
 
     soundFX.play('kill', { pitchSemitones: Math.min(8, this.killStreak * 0.65) });
     this.cameraJuice.addTrauma(isBoss ? 0.65 : 0.12);

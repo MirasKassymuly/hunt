@@ -28,7 +28,11 @@ export type SfxName =
   | 'cardPick'
   | 'nova'
   | 'whirlwind'
-  | 'thorns';
+  | 'thorns'
+  | 'bow'
+  | 'claw'
+  | 'swarm'
+  | 'heal';
 
 interface SfxOptions {
   pitchSemitones?: number;
@@ -364,6 +368,49 @@ class SoundFXManager {
           gain: 0.13 * vol,
         });
         this.playNoise(ctx, { duration: 0.1, gain: 0.1 * vol, highpass: 1400 });
+        break;
+
+      case 'bow':
+        this.playTone(ctx, {
+          type: 'triangle',
+          freqStart: 780 * pitchMult,
+          freqEnd: 240 * pitchMult,
+          duration: 0.065,
+          gain: 0.11 * vol,
+        });
+        this.playNoise(ctx, { duration: 0.045, gain: 0.07 * vol, highpass: 1800 });
+        break;
+
+      case 'claw':
+        this.playNoise(ctx, { duration: 0.075, gain: 0.11 * vol, highpass: 1500 });
+        this.playTone(ctx, {
+          type: 'sawtooth',
+          freqStart: 460 * pitchMult,
+          freqEnd: 160 * pitchMult,
+          duration: 0.07,
+          gain: 0.08 * vol,
+        });
+        break;
+
+      case 'swarm':
+        this.playNoise(ctx, { duration: 0.24, gain: 0.14 * vol, highpass: 700 });
+        this.playTone(ctx, {
+          type: 'sawtooth',
+          freqStart: 280 * pitchMult,
+          freqEnd: 140 * pitchMult,
+          duration: 0.26,
+          gain: 0.12 * vol,
+        });
+        break;
+
+      case 'heal':
+        this.playTone(ctx, {
+          type: 'sine',
+          freqStart: 520 * pitchMult,
+          freqEnd: 820 * pitchMult,
+          duration: 0.11,
+          gain: 0.08 * vol,
+        });
         break;
     }
   }

@@ -14,6 +14,7 @@ export interface RunSummaryData {
   bossKills: number;
   level: number;
   gold: number;
+  extracted?: boolean;
 }
 
 export class GameOverScene extends Phaser.Scene {
@@ -46,17 +47,18 @@ export class GameOverScene extends Phaser.Scene {
   public create(): void {
     this.input.setDefaultCursor('default');
 
+    const extracted = Boolean(this.summary.extracted);
     this.add.rectangle(480, 270, 960, 540, 0x07050d, 0.9);
     this.add
       .rectangle(480, 270, 600, 472, 0x120e1c, 0.96)
-      .setStrokeStyle(2, 0x732033, 1);
+      .setStrokeStyle(2, extracted ? 0x4cc9f0 : 0x732033, 1);
 
     this.add
-      .text(480, 64, 'ВЫ ПАЛИ В СКЛЕПЕ', {
+      .text(480, 64, extracted ? 'ЗАБЕГ ЗАВЕРШЁН' : 'ВЫ ПАЛИ В СКЛЕПЕ', {
         fontFamily: 'monospace',
         fontSize: '26px',
         fontStyle: 'bold',
-        color: '#ff4d6d',
+        color: extracted ? '#7cf0ff' : '#ff4d6d',
         stroke: '#08060d',
         strokeThickness: 5,
       })

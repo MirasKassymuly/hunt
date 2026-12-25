@@ -59,6 +59,9 @@ export class Player {
   public cooldownMultiplier: number;
   public moveSpeed: number;
   public speedBuffMult = 1;
+  public frenzySpeedMult = 1;
+  public frenzyAttackSpeedMult = 1;
+  public ultInvulnerable = false;
   public dashCooldownMs: number;
   public critChance: number;
   public critMultiplier = 1.75;
@@ -103,6 +106,9 @@ export class Player {
   private lastMoveDir = new Phaser.Math.Vector2(1, 0);
   private fireCooldownRemainingMs = 0;
   private afterimageTimerMs = 0;
+  private frenzyStacks = 0;
+  private frenzyTimerMs = 0;
+  private frenzyBonusPerStack = 0.12;
 
   constructor(
     scene: Phaser.Scene,
@@ -195,7 +201,16 @@ export class Player {
   }
 
   public get invulnerable(): boolean {
-    return this.isDashing || this.hurtInvulnMs > 0;
+    return this.isDashing || this.hurtInvulnMs > 0 || this.ultInvulnerable;
+  }
+
+  public triggerPredatorFrenzy(bonusPerStack: number, durationMs: number): void {
+    this.frenzyBonusPerStack = bonusPerStack;
+    this.frenzyStacks = Math.min(3, this.frenzyStacks + 1);
+    this.frenzyTimerMs = durationMs;
+    const total = this.frenzyStacks * this.frenzyBonusPerStack;
+    this.frenzySpeedMult = 1 + total;
+    this.frenzyAttackSpeedMult = 1 / (1 + total);
   }
 
   public get isDead(): boolean {
@@ -295,6 +310,14 @@ export class Player {
     if (this.fireCooldownRemainingMs > 0) {
       this.fireCooldownRemainingMs = Math.max(0, this.fireCooldownRemainingMs - delta);
     }
+    if (this.frenzyTimerMs > 0) {
+      this.frenzyTimerMs = Math.max(0, this.frenzyTimerMs - delta);
+      if (this.frenzyTimerMs === 0) {
+        this.frenzyStacks = 0;
+        this.frenzySpeedMult = 1;
+        this.frenzyAttackSpeedMult = 1;
+      }
+    }
 
     if (this.hurtInvulnMs > 0) {
       this.hurtInvulnMs = Math.max(0, this.hurtInvulnMs - delta);
@@ -354,7 +377,7 @@ export class Player {
         this.endDash();
       }
     } else {
-      const currentSpeed = this.moveSpeed * this.speedBuffMult;
+      const currentSpeed = this.moveSpeed * this.speedBuffMult * this.frenzySpeedMult;
       if (hasMoveInput) {
         this.sprite.setVelocity(
           this.lastMoveDir.x * currentSpeed + this.hurtKnockVx,

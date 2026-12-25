@@ -36,13 +36,15 @@ export type SpellDamageHandler = (
   baseDamage: number,
   hitAngle: number,
   knockback: number,
-  allowCrit?: boolean
+  allowCrit?: boolean,
+  forceCrit?: boolean
 ) => void;
 
 export interface WeaponFxCallbacks {
   onDamageEnemy: SpellDamageHandler;
   onCameraTrauma: (amount: number) => void;
   onExplosionSparks: (x: number, y: number, color: number, count: number) => void;
+  onPlayerHeal?: (healedAmount: number) => void;
 }
 
 /**
@@ -51,6 +53,8 @@ export interface WeaponFxCallbacks {
  */
 export class WeaponSystem {
   public readonly fireballPool: ProjectilePool;
+  public readonly arrowPool: ProjectilePool;
+  public readonly daggerPool: ProjectilePool;
   public readonly spellLevels: Record<SpellId, number>;
   public readonly passiveLevels: Record<PassiveId, number>;
   public readonly classUpgradeLevels: Partial<Record<ClassUpgradeId, number>> = {};
@@ -77,6 +81,8 @@ export class WeaponSystem {
     this.scene = scene;
     this.heroClassId = heroClassId;
     this.fireballPool = new ProjectilePool(scene, 'fireball', 40, worldBounds);
+    this.arrowPool = new ProjectilePool(scene, 'ranger_arrow', 110, worldBounds);
+    this.daggerPool = new ProjectilePool(scene, 'blood_dagger', 90, worldBounds);
     this.lightningGfx = scene.add.graphics().setDepth(16);
 
     this.spellLevels = {
@@ -174,10 +180,140 @@ export class WeaponSystem {
   }
 
   public getPrimaryCooldownMs(player: Player): number {
-    if (player.weaponStyle.primaryAttack === 'sword_slash') {
+    const atk = player.weaponStyle.primaryAttack;
+    if (atk === 'sword_slash') {
       return Math.max(150, Math.round(370 * player.cooldownMultiplier));
     }
+    if (atk === 'arrow_shot') {
+      return Math.max(
+        95,
+        Math.round(230 * player.cooldownMultiplier * player.frenzyAttackSpeedMult)
+      );
+    }
+    if (atk === 'blood_claws') {
+      return Math.max(120, Math.round(235 * player.cooldownMultiplier));
+    }
+    if (atk === 'blood_daggers') {
+      return Math.max(130, Math.round(270 * player.cooldownMultiplier));
+    }
     return this.getArcaneBoltProfile(player).cooldownMs;
+  }
+
+  public getVampireLowHpDamageMult(player: Player): number {
+    if (player.heroClass.id !== 'vampire') return 1;
+    const missingRatio = Phaser.Math.Clamp(1 - player.hp / Math.max(1, player.maxHp), 0, 1);
+    const furyLvl = this.getClassUpgradeLevel('cls_vampire_fury');
+    const maxBonus = (player.masteryBonuses.passiveUpgraded ? 0.65 : 0.45) + furyLvl * 0.2;
+    return 1 + missingRatio * maxBonus;
+  }
+
+  public fireRangerArrows(
+    x: number,
+    y: number,
+    angle: number,
+    player: Player,
+    count = 1,
+    spreadRad = 0.11,
+    guaranteedCrit = false
+  ): void {
+    const pierceLvl = this.getClassUpgradeLevel('cls_ranger_pierce');
+    const pierce = 1 + pierceLvl + (guaranteedCrit ? 2 : 0);
+    const dmg = Math.round(
+      player.baseDamage * (1 + pierceLvl * 0.2) * player.damageMultiplier
+    );
+    const speed = guaranteedCrit ? 790 : 730;
+    const startOffset = -((count - 1) * spreadRad) / 2;
+
+    for (let i = 0; i < count; i++) {
+      const a = angle + startOffset + i * spreadRad;
+      this.arrowPool.spawn(
+        x + Math.cos(a) * 14,
+        y + Math.sin(a) * 14,
+        a,
+        speed,
+        900,
+        dmg,
+        pierce,
+        guaranteedCrit
+      );
+    }
+  }
+
+  public performBloodClaws(
+    player: Player,
+    aimAngle: number,
+    enemyPool: EnemyPool,
+    fx: WeaponFxCallbacks
+  ): void {
+    const px = player.sprite.x;
+    const py = player.sprite.y;
+    const fangsLvl = this.getClassUpgradeLevel('cls_vampire_fangs');
+    const radius = 74;
+    const halfConeRad = Phaser.Math.DegToRad(56);
+    const dmg = Math.round(
+      player.baseDamage * 1.05 * (1 + fangsLvl * 0.22) * player.damageMultiplier
+    );
+
+    soundFX.play('claw', { pitchSemitones: Phaser.Math.Between(-2, 3) });
+    fx.onCameraTrauma(0.08);
+
+    // Crisp crimson dual claw X-slash visual
+    const gfx = this.scene.add.graphics().setDepth(14);
+    gfx.setPosition(px + Math.cos(aimAngle) * 34, py + Math.sin(aimAngle) * 34);
+    gfx.setRotation(aimAngle);
+
+    gfx.lineStyle(5, 0xc91e3a, 0.7);
+    gfx.lineBetween(-14, -22, 18, 22);
+    gfx.lineBetween(-14, 22, 18, -22);
+
+    gfx.lineStyle(2, 0xffccd5, 0.95);
+    gfx.lineBetween(-10, -18, 16, 18);
+    gfx.lineBetween(-10, 18, 16, -18);
+
+    this.scene.tweens.add({
+      targets: gfx,
+      alpha: 0,
+      scale: 1.25,
+      duration: 140,
+      ease: 'Quad.easeOut',
+      onComplete: () => gfx.destroy(),
+    });
+
+    const nearby = enemyPool.getEnemiesInRadius(px, py, radius + 16);
+    for (const enemy of nearby) {
+      const toEnemy = Math.atan2(enemy.y - py, enemy.x - px);
+      const diff = Math.abs(Phaser.Math.Angle.Wrap(toEnemy - aimAngle));
+      if (diff <= halfConeRad + 0.16) {
+        fx.onExplosionSparks(enemy.x, enemy.y, 0xe63946, 5);
+        fx.onDamageEnemy(enemy, dmg, toEnemy, 155, true);
+      }
+    }
+  }
+
+  public fireBloodDaggers(x: number, y: number, angle: number, player: Player): void {
+    const fangsLvl = this.getClassUpgradeLevel('cls_vampire_fangs');
+    const count = fangsLvl >= 2 ? 3 : 2;
+    const spreadRad = 0.16;
+    const dmg = Math.round(
+      player.baseDamage * 0.85 * (1 + fangsLvl * 0.22) * player.damageMultiplier
+    );
+    const startOffset = -((count - 1) * spreadRad) / 2;
+
+    soundFX.play('claw', { pitchSemitones: Phaser.Math.Between(2, 5), volume: 0.85 });
+
+    for (let i = 0; i < count; i++) {
+      const a = angle + startOffset + i * spreadRad;
+      this.daggerPool.spawn(
+        x + Math.cos(a) * 14,
+        y + Math.sin(a) * 14,
+        a,
+        580,
+        740,
+        dmg,
+        1,
+        false
+      );
+    }
   }
 
   public getArcaneBoltProfile(player: Player): ArcaneBoltProfile {
@@ -404,6 +540,12 @@ export class WeaponSystem {
     this.fireballPool.update(delta, (x, y) => {
       fx.onExplosionSparks(x, y, 0xff7b29, 8);
     });
+    this.arrowPool.update(delta, (x, y) => {
+      fx.onExplosionSparks(x, y, 0xa6ff96, 5);
+    });
+    this.daggerPool.update(delta, (x, y) => {
+      fx.onExplosionSparks(x, y, 0xff2a4b, 5);
+    });
 
     if (this.spellLevels.orbital_blades > 0) {
       this.updateOrbitalBlades(delta, player, enemyPool, fx);
@@ -430,6 +572,8 @@ export class WeaponSystem {
 
   public destroy(): void {
     this.fireballPool.destroy();
+    this.arrowPool.destroy();
+    this.daggerPool.destroy();
     if (this.lightningGfx.scene) {
       this.lightningGfx.destroy();
     }

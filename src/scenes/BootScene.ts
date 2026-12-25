@@ -12,6 +12,8 @@ export class BootScene extends Phaser.Scene {
     const animDefs: Array<{ key: string; frames: string[]; frameRate: number }> = [
       { key: 'mage_walk', frames: ['mage_0', 'mage_1'], frameRate: 7 },
       { key: 'knight_walk', frames: ['knight_0', 'knight_1'], frameRate: 7 },
+      { key: 'ranger_walk', frames: ['ranger_0', 'ranger_1'], frameRate: 8 },
+      { key: 'vampire_walk', frames: ['vampire_0', 'vampire_1'], frameRate: 8 },
       { key: 'torch_burn', frames: ['torch_0', 'torch_1'], frameRate: 6 },
       { key: 'slime_move', frames: ['slime_0', 'slime_1'], frameRate: 4 },
       { key: 'rabbit_move', frames: ['rabbit_0', 'rabbit_1'], frameRate: 9 },

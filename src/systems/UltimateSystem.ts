@@ -13,23 +13,33 @@ export interface UltimateHudSnapshot {
 
 /**
  * Class Active Ultimate system (triggered by [E] or Right-Click).
- * Step 1 implements Mage (Arcane Nova) and Knight (Blade Whirlwind).
- * Steps 2-3 will plug in Ranger, Vampire, Necromancer, and Alchemist ultimates here.
+ * Supports: Mage (Arcane Nova), Knight (Blade Whirlwind),
+ * Ranger (Fan Barrage), Vampire (Blood Swarm).
  */
 export class UltimateSystem {
   private readonly scene: Phaser.Scene;
   private cooldownRemainingMs = 0;
   private lastCooldownDurationMs = 9500;
 
-  // Sustained ultimate state (e.g. Knight Whirlwind)
+  // Sustained ultimate state (Knight Whirlwind / Vampire Blood Swarm)
   private activeTimerMs = 0;
   private tickTimerMs = 0;
   private spinAngle = 0;
   private vortexGfx: Phaser.GameObjects.Graphics;
+  private batSprites: Phaser.GameObjects.Image[] = [];
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     this.vortexGfx = scene.add.graphics().setDepth(13);
+
+    // Pre-allocate 6 mini bats for Vampire Blood Swarm
+    for (let i = 0; i < 6; i++) {
+      const bat = scene.add
+        .image(0, 0, 'bat_swarm_mini')
+        .setDepth(14)
+        .setVisible(false);
+      this.batSprites.push(bat);
+    }
   }
 
   public getHudSnapshot(player: Player): UltimateHudSnapshot {
@@ -47,6 +57,7 @@ export class UltimateSystem {
 
   public tryActivate(
     player: Player,
+    aimAngle: number,
     weaponSystem: WeaponSystem,
     enemyPool: EnemyPool,
     fx: WeaponFxCallbacks
@@ -85,12 +96,44 @@ export class UltimateSystem {
       return true;
     }
 
+    if (classId === 'ranger') {
+      const barrageLvl = weaponSystem.getClassUpgradeLevel('cls_ranger_barrage');
+      const cd = Math.max(
+        2500,
+        Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.82, barrageLvl))
+      );
+      this.lastCooldownDurationMs = cd;
+      this.cooldownRemainingMs = cd;
+      this.castRangerBarrage(player, aimAngle, barrageLvl, weaponSystem, fx);
+      return true;
+    }
+
+    if (classId === 'vampire') {
+      const swarmLvl = weaponSystem.getClassUpgradeLevel('cls_vampire_swarm');
+      const cd = Math.max(
+        3500,
+        Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.82, swarmLvl))
+      );
+      this.lastCooldownDurationMs = cd;
+      this.cooldownRemainingMs = cd;
+      this.activeTimerMs = 1600 + swarmLvl * 400;
+      this.tickTimerMs = 0;
+      player.ultInvulnerable = true;
+      player.speedBuffMult = 1.35;
+      player.sprite.setAlpha(0.32);
+      soundFX.play('swarm', { volume: 1.15 });
+      fx.onCameraTrauma(0.24);
+      fx.onExplosionSparks(player.sprite.x, player.sprite.y, 0xe63946, 18);
+      return true;
+    }
+
     return false;
   }
 
   public update(
     delta: number,
     player: Player,
+    weaponSystem: WeaponSystem,
     enemyPool: EnemyPool,
     fx: WeaponFxCallbacks
   ): void {
@@ -102,11 +145,20 @@ export class UltimateSystem {
       this.activeTimerMs = Math.max(0, this.activeTimerMs - delta);
       if (player.heroClass.id === 'knight') {
         this.updateKnightWhirlwind(delta, player, enemyPool, fx);
+      } else if (player.heroClass.id === 'vampire') {
+        this.updateVampireSwarm(delta, player, weaponSystem, enemyPool, fx);
       }
 
       if (this.activeTimerMs === 0) {
         player.speedBuffMult = 1;
+        player.ultInvulnerable = false;
+        if (!player.isDead) {
+          player.sprite.setAlpha(1);
+        }
         this.vortexGfx.clear();
+        for (const bat of this.batSprites) {
+          bat.setVisible(false);
+        }
       }
     }
   }
@@ -115,6 +167,10 @@ export class UltimateSystem {
     if (this.vortexGfx.scene) {
       this.vortexGfx.destroy();
     }
+    for (const bat of this.batSprites) {
+      if (bat.scene) bat.destroy();
+    }
+    this.batSprites.length = 0;
   }
 
   private castArcaneNova(
@@ -134,7 +190,6 @@ export class UltimateSystem {
     fx.onCameraTrauma(0.55);
     fx.onExplosionSparks(px, py, 0x7cf0ff, 26);
 
-    // Double expanding arcane nova wave
     const outer = this.scene.add
       .circle(px, py, radius, 0x6ce8ff, 0.24)
       .setStrokeStyle(5, 0xffffff, 0.95)
@@ -172,6 +227,32 @@ export class UltimateSystem {
     }
   }
 
+  private castRangerBarrage(
+    player: Player,
+    aimAngle: number,
+    barrageLvl: number,
+    weaponSystem: WeaponSystem,
+    fx: WeaponFxCallbacks
+  ): void {
+    const count = 9 + barrageLvl * 3;
+    const spreadRad = Phaser.Math.DegToRad(74) / Math.max(1, count - 1);
+
+    soundFX.play('bow', { pitchSemitones: 4, volume: 1.25 });
+    soundFX.play('bow', { pitchSemitones: -2, volume: 0.9 });
+    fx.onCameraTrauma(0.3);
+    fx.onExplosionSparks(player.sprite.x, player.sprite.y, 0x6bf28f, 14);
+
+    weaponSystem.fireRangerArrows(
+      player.sprite.x,
+      player.sprite.y,
+      aimAngle,
+      player,
+      count,
+      spreadRad,
+      true
+    );
+  }
+
   private updateKnightWhirlwind(
     delta: number,
     player: Player,
@@ -186,7 +267,6 @@ export class UltimateSystem {
     this.vortexGfx.clear();
     this.vortexGfx.setPosition(px, py);
 
-    // Dual sweeping crimson-silver storm arcs
     for (let i = 0; i < 2; i++) {
       const a = this.spinAngle + i * Math.PI;
       this.vortexGfx.lineStyle(10, 0xff4d6d, 0.42);
@@ -210,6 +290,58 @@ export class UltimateSystem {
         const angle = Math.atan2(enemy.y - py, enemy.x - px);
         fx.onExplosionSparks(enemy.x, enemy.y, 0xff5c7a, 4);
         fx.onDamageEnemy(enemy, tickDmg, angle, 210, true);
+      }
+    }
+  }
+
+  private updateVampireSwarm(
+    delta: number,
+    player: Player,
+    weaponSystem: WeaponSystem,
+    enemyPool: EnemyPool,
+    fx: WeaponFxCallbacks
+  ): void {
+    const px = player.sprite.x;
+    const py = player.sprite.y;
+    const drainRadius = 118;
+
+    this.spinAngle += (delta / 1000) * 11;
+    player.sprite.setAlpha(0.32);
+
+    // Orbit 6 crimson mini-bats around the Vampire
+    for (let i = 0; i < this.batSprites.length; i++) {
+      const bat = this.batSprites[i];
+      const a = this.spinAngle + (i * Math.PI * 2) / this.batSprites.length;
+      const r = 34 + Math.sin(this.spinAngle * 2 + i) * 12;
+      bat.setVisible(true);
+      bat.setPosition(px + Math.cos(a) * r, py + Math.sin(a) * r);
+      bat.setFlipX(Math.sin(a) > 0);
+    }
+
+    this.vortexGfx.clear();
+    this.vortexGfx.setPosition(px, py);
+    this.vortexGfx.lineStyle(2, 0xe63946, 0.55);
+    this.vortexGfx.strokeCircle(0, 0, drainRadius);
+
+    this.tickTimerMs -= delta;
+    if (this.tickTimerMs <= 0) {
+      this.tickTimerMs = 185;
+      const tickDmg = Math.round(player.baseDamage * 0.95 * player.damageMultiplier);
+      const targets = enemyPool.getEnemiesInRadius(px, py, drainRadius);
+
+      if (targets.length > 0) {
+        const fangsLvl = weaponSystem.getClassUpgradeLevel('cls_vampire_fangs');
+        const healAmt = 2 + fangsLvl;
+        const healed = player.heal(healAmt);
+        if (healed > 0) {
+          fx.onPlayerHeal?.(healed);
+        }
+
+        for (const enemy of targets) {
+          const angle = Math.atan2(enemy.y - py, enemy.x - px);
+          fx.onExplosionSparks(enemy.x, enemy.y, 0xe63946, 4);
+          fx.onDamageEnemy(enemy, tickDmg, angle, 90, true);
+        }
       }
     }
   }

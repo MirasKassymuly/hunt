@@ -6,7 +6,13 @@ export type ClassUpgradeId =
   | 'cls_mage_multicast'
   | 'cls_knight_cleave'
   | 'cls_knight_thorns'
-  | 'cls_knight_whirlwind';
+  | 'cls_knight_whirlwind'
+  | 'cls_ranger_pierce'
+  | 'cls_ranger_barrage'
+  | 'cls_ranger_frenzy'
+  | 'cls_vampire_fangs'
+  | 'cls_vampire_fury'
+  | 'cls_vampire_swarm';
 
 export interface ClassUpgradeDefinition {
   id: ClassUpgradeId;
@@ -25,6 +31,12 @@ export const CLASS_UPGRADE_IDS: ClassUpgradeId[] = [
   'cls_knight_cleave',
   'cls_knight_thorns',
   'cls_knight_whirlwind',
+  'cls_ranger_pierce',
+  'cls_ranger_barrage',
+  'cls_ranger_frenzy',
+  'cls_vampire_fangs',
+  'cls_vampire_fury',
+  'cls_vampire_swarm',
 ];
 
 export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
@@ -82,6 +94,64 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     accentColor: 0xffd166,
     maxLevel: 3,
     getDescription: () => 'Ульта «Вихрь клинков»: -18% откат и +0.35с длительности',
+  },
+
+  // Ranger exclusives
+  cls_ranger_pierce: {
+    id: 'cls_ranger_pierce',
+    classId: 'ranger',
+    name: 'Бронебойные стрелы',
+    iconKey: 'icon_crit_eye',
+    accentColor: 0x6bf28f,
+    maxLevel: 3,
+    getDescription: () => 'Стрелы: +1 пробитие насквозь и +20% к урону выстрелов',
+  },
+  cls_ranger_barrage: {
+    id: 'cls_ranger_barrage',
+    classId: 'ranger',
+    name: 'Ливень стрел',
+    iconKey: 'icon_swiftness',
+    accentColor: 0xffd166,
+    maxLevel: 3,
+    getDescription: () => 'Ульта «Веерный залп»: -18% откат и +3 стрелы в веере',
+  },
+  cls_ranger_frenzy: {
+    id: 'cls_ranger_frenzy',
+    classId: 'ranger',
+    name: 'Звериная хватка',
+    iconKey: 'icon_haste',
+    accentColor: 0xa6ff96,
+    maxLevel: 3,
+    getDescription: () => 'Инстинкт хищника: +8% скорости бега и атаки за каждый стак критов',
+  },
+
+  // Vampire exclusives
+  cls_vampire_fangs: {
+    id: 'cls_vampire_fangs',
+    classId: 'vampire',
+    name: 'Алый голод',
+    iconKey: 'icon_vitality',
+    accentColor: 0xe63946,
+    maxLevel: 3,
+    getDescription: () => '+2 HP к вампиризму и +22% к урону когтей / кинжалов',
+  },
+  cls_vampire_fury: {
+    id: 'cls_vampire_fury',
+    classId: 'vampire',
+    name: 'Кровавое безумие',
+    iconKey: 'icon_might',
+    accentColor: 0xff4d6d,
+    maxLevel: 3,
+    getDescription: () => 'Жажда крови: +20% к максимальному бонусу урона на низком HP',
+  },
+  cls_vampire_swarm: {
+    id: 'cls_vampire_swarm',
+    classId: 'vampire',
+    name: 'Повелитель ночи',
+    iconKey: 'icon_quick_dash',
+    accentColor: 0xffd166,
+    maxLevel: 3,
+    getDescription: () => 'Ульта «Кровавый рой»: -18% откат и +0.4с длительности роя',
   },
 };
 

@@ -171,6 +171,177 @@ function generateHeroAndEnvironment(scene: Phaser.Scene): void {
   drawPixelGrid(scene, 'knight_0', knightFrame0, knightPalette, 2);
   drawPixelGrid(scene, 'knight_1', knightFrame1, knightPalette, 2);
 
+  // Ranger (Следопыт) hero class (16x16 -> 32x32)
+  const rangerPalette: PaletteMap = {
+    o: '#111a14', // dark outline
+    h: '#1f4d2e', // forest hood dark
+    H: '#2f7a44', // forest hood/cloak
+    l: '#52b865', // cloak highlight
+    f: '#101412', // shadowed face
+    e: '#94ff82', // sharp hunter eyes
+    c: '#5c3c24', // leather armor
+    g: '#e5b24c', // gold buckle
+    w: '#8a5a36', // bow wood
+    s: '#a6ff96', // glowing arrow tip
+    b: '#2b1e16', // boots
+  };
+
+  const rangerFrame0 = [
+    '.....hhhhh......',
+    '....hHHHHHh.....',
+    '...hHHlllHHh..w.',
+    '...hHfffffHh.ws.',
+    '...hHfeffeHh.w..',
+    '....hfffffh..w..',
+    '...hHccgccHh.ws.',
+    '..hHHccgccHHhw..',
+    '..hHHcccccHHhw..',
+    '..hHhcccccHh.w..',
+    '...hHhhhhhH.....',
+    '...hHbbbbbH.....',
+    '....hbb.bbh.....',
+    '....hbb.bbh.....',
+    '....hoo.ooh.....',
+    '................',
+  ];
+
+  const rangerFrame1 = [
+    '................',
+    '.....hhhhh......',
+    '....hHHHHHh.....',
+    '...hHHlllHHh..w.',
+    '...hHfffffHh.ws.',
+    '...hHfeffeHh.w..',
+    '....hfffffh..w..',
+    '...hHccgccHh.ws.',
+    '..hHHccgccHHhw..',
+    '..hHHcccccHHhw..',
+    '..hHhcccccHh.w..',
+    '...hHhhhhhH.....',
+    '...hbb...bbh....',
+    '...hbb...bbh....',
+    '....ho...oh.....',
+    '................',
+  ];
+
+  drawPixelGrid(scene, 'ranger_0', rangerFrame0, rangerPalette, 2);
+  drawPixelGrid(scene, 'ranger_1', rangerFrame1, rangerPalette, 2);
+
+  // Ranger piercing arrow (14x6 -> 28x12)
+  drawPixelGrid(
+    scene,
+    'ranger_arrow',
+    [
+      '.gg........s..',
+      '..gg......sss.',
+      'gwwwwwwwwwwssw',
+      'gwwwwwwwwwwssw',
+      '..gg......sss.',
+      '.gg........s..',
+    ],
+    {
+      g: '#52b865',
+      w: '#d9c2a3',
+      s: '#a6ff96',
+    },
+    2
+  );
+
+  // Vampire (Вампир) hero class (16x16 -> 32x32)
+  const vampirePalette: PaletteMap = {
+    o: '#140912', // outline
+    k: '#1f1526', // black hair & tunic
+    p: '#d8cfe0', // pale skin
+    e: '#ff2442', // crimson eyes
+    w: '#ffffff', // fangs / shirt
+    c: '#7a1224', // dark crimson cloak
+    r: '#c91e3a', // bright red collar/trim
+    g: '#ffd166', // gold brooch
+    b: '#1a111f', // boots
+  };
+
+  const vampireFrame0 = [
+    '....okkkko......',
+    '...okkkkkko.....',
+    '..rokppppkor....',
+    '..rokpeepkor....',
+    '..rrokppkorr....',
+    '..rrropporrr....',
+    '..ccrkwwkrcc....',
+    '.cccrkggkrccc...',
+    '.ccckkkkkkccc...',
+    '.ccckrkkkrccc...',
+    '..cckkkkkkcc....',
+    '...ckkkkkkc.....',
+    '...okboobko.....',
+    '...obboobbo.....',
+    '...ooo..ooo.....',
+    '................',
+  ];
+
+  const vampireFrame1 = [
+    '................',
+    '....okkkko......',
+    '...okkkkkko.....',
+    '..rokppppkor....',
+    '..rokpeepkor....',
+    '..rrokppkorr....',
+    '..rrropporrr....',
+    '..ccrkwwkrcc....',
+    '.cccrkggkrccc...',
+    '.ccckkkkkkccc...',
+    '.ccckrkkkrccc...',
+    '..cckkkkkkcc....',
+    '..okbo..obko....',
+    '..obbo..obbo....',
+    '...oo....oo.....',
+    '................',
+  ];
+
+  drawPixelGrid(scene, 'vampire_0', vampireFrame0, vampirePalette, 2);
+  drawPixelGrid(scene, 'vampire_1', vampireFrame1, vampirePalette, 2);
+
+  // Vampire scarlet throwing dagger (12x6 -> 24x12)
+  drawPixelGrid(
+    scene,
+    'blood_dagger',
+    [
+      '...g........',
+      '..ggssrr....',
+      'ooggssssrrrr',
+      'ooggssssrrww',
+      '..ggssrr....',
+      '...g........',
+    ],
+    {
+      o: '#1f0c14',
+      g: '#ffd166',
+      s: '#d8dce8',
+      r: '#ff2a4b',
+      w: '#ffffff',
+    },
+    2
+  );
+
+  // Mini bat for Vampire Blood Swarm ultimate (10x6 -> 20x12)
+  drawPixelGrid(
+    scene,
+    'bat_swarm_mini',
+    [
+      'o........o',
+      'oo..oo..oo',
+      'oooorroooo',
+      '.ooorrooo.',
+      '..oo..oo..',
+      '..........',
+    ],
+    {
+      o: '#2b0914',
+      r: '#ff2a4b',
+    },
+    2
+  );
+
   // Arcane bolt projectile (10x10 -> 20x20)
   drawPixelGrid(
     scene,

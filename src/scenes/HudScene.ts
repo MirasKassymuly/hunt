@@ -357,18 +357,27 @@ export class HudScene extends Phaser.Scene {
     this.refreshSettingLabels();
 
     const menuBtn = this.add
-      .rectangle(0, 98, 220, 36, 0x2c2045)
+      .rectangle(0, 98, 276, 36, 0x2c2045)
       .setStrokeStyle(1, 0xffd166)
       .setInteractive({ useHandCursor: true });
     const menuBtnText = this.add
-      .text(0, 98, 'ВЫЙТИ В МЕНЮ', {
+      .text(0, 98, 'ЗАВЕРШИТЬ ЗАБЕГ (С ДОБЫЧЕЙ)', {
         fontFamily: 'monospace',
-        fontSize: '13px',
+        fontSize: '12px',
         fontStyle: 'bold',
         color: '#ffe066',
       })
       .setOrigin(0.5);
+    menuBtn.on('pointerover', () => {
+      menuBtn.setFillStyle(0x412f66);
+      menuBtnText.setColor('#ffffff');
+    });
+    menuBtn.on('pointerout', () => {
+      menuBtn.setFillStyle(0x2c2045);
+      menuBtnText.setColor('#ffe066');
+    });
     menuBtn.on('pointerdown', () => {
+      soundFX.play('cardPick');
       this.gameScene.events.emit(HUD_RETURN_MENU_EVENT);
     });
     this.pauseOverlay.add([
