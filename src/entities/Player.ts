@@ -69,6 +69,16 @@ export class Player {
   public frenzySpeedMult = 1;
   public frenzyAttackSpeedMult = 1;
   public ultInvulnerable = false;
+  public ultBlocksPrimary = false;
+  public ultBonusDr = 0;
+  public postDashDamageBonus = 0;
+  public postDashDamageBuffMs = 0;
+  public vampireInertiaMissingRatio = 0;
+  public hazardSlowMs = 0;
+  public hazardSlowFactor = 1;
+  public boneRelicBuffMs = 0;
+  public hasBellRelic = false;
+  public hasStagRelic = false;
   public dashCooldownMs: number;
   public critChance: number;
   public critMultiplier = 1.75;
@@ -77,7 +87,7 @@ export class Player {
 
   public level = 1;
   public xp = 0;
-  public xpToNext = 22;
+  public xpToNext = 18;
   public gold = 0;
   public kills = 0;
   public primaryShotCount = 0;
@@ -116,6 +126,7 @@ export class Player {
   private frenzyStacks = 0;
   private frenzyTimerMs = 0;
   private frenzyBonusPerStack = 0.12;
+  private vampireInertiaTimerMs = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -223,8 +234,35 @@ export class Player {
     this.frenzyStacks = Math.min(3, this.frenzyStacks + 1);
     this.frenzyTimerMs = durationMs;
     const total = this.frenzyStacks * this.frenzyBonusPerStack;
-    this.frenzySpeedMult = 1 + total;
+    this.frenzySpeedMult = 1 + Math.min(0.45, total * 0.65);
     this.frenzyAttackSpeedMult = 1 / (1 + total);
+  }
+
+  public applyHazardSlow(factor: number, durationMs: number): void {
+    const clamped = Phaser.Math.Clamp(factor, 0.1, 1);
+    this.hazardSlowFactor =
+      this.hazardSlowMs > 0 ? Math.min(this.hazardSlowFactor, clamped) : clamped;
+    this.hazardSlowMs = Math.max(this.hazardSlowMs, durationMs);
+  }
+
+  public reduceDashCooldown(ms: number): void {
+    this.dashCooldownRemainingMs = Math.max(0, this.dashCooldownRemainingMs - ms);
+  }
+
+  public getEffectiveDamageReduction(): number {
+    return Math.min(
+      0.7,
+      Math.max(
+        0,
+        this.damageReduction +
+          this.ultBonusDr +
+          (this.heroClass.id === 'vampire' && this.hp / Math.max(1, this.maxHp) < 0.45 ? 0.15 : 0)
+      )
+    );
+  }
+
+  public getPostDashDamageMult(): number {
+    return this.postDashDamageBuffMs > 0 ? 1 + this.postDashDamageBonus : 1;
   }
 
   public get isDead(): boolean {
@@ -240,10 +278,16 @@ export class Player {
   public takeDamage(amount: number, fromX: number, fromY: number): number {
     if (this.invulnerable || this.isDead) return 0;
 
-    const mitigated = amount * (1 - Phaser.Math.Clamp(this.damageReduction, 0, 0.7));
+    const mitigated = amount * (1 - this.getEffectiveDamageReduction());
     const dealt = Math.max(1, Math.round(mitigated));
     this.hp = Math.max(0, this.hp - dealt);
     this.hurtInvulnMs = 680;
+
+    if (this.heroClass.id === 'vampire') {
+      const missingRatio = 1 - this.hp / Math.max(1, this.maxHp);
+      this.vampireInertiaMissingRatio = Math.max(this.vampireInertiaMissingRatio, missingRatio);
+      this.vampireInertiaTimerMs = 3000;
+    }
 
     const pushAngle = Math.atan2(this.sprite.y - fromY, this.sprite.x - fromX);
     this.hurtKnockVx = Math.cos(pushAngle) * 240;
@@ -265,7 +309,9 @@ export class Player {
       this.xp -= this.xpToNext;
       this.level++;
       levelsGained++;
-      this.xpToNext = Math.round(22 + this.level * 13 + Math.pow(this.level, 1.35) * 4);
+      this.xpToNext = Math.round(
+        18 + (this.level - 1) * 18 + Math.pow(this.level - 1, 1.48) * 3.2
+      );
     }
 
     if (levelsGained > 0) {
@@ -334,6 +380,24 @@ export class Player {
         this.frenzyAttackSpeedMult = 1;
       }
     }
+    if (this.postDashDamageBuffMs > 0) {
+      this.postDashDamageBuffMs = Math.max(0, this.postDashDamageBuffMs - delta);
+    }
+    if (this.vampireInertiaTimerMs > 0) {
+      this.vampireInertiaTimerMs = Math.max(0, this.vampireInertiaTimerMs - delta);
+      if (this.vampireInertiaTimerMs === 0) {
+        this.vampireInertiaMissingRatio = 0;
+      }
+    }
+    if (this.hazardSlowMs > 0) {
+      this.hazardSlowMs = Math.max(0, this.hazardSlowMs - delta);
+      if (this.hazardSlowMs === 0) {
+        this.hazardSlowFactor = 1;
+      }
+    }
+    if (this.boneRelicBuffMs > 0) {
+      this.boneRelicBuffMs = Math.max(0, this.boneRelicBuffMs - delta);
+    }
 
     if (this.hurtInvulnMs > 0) {
       this.hurtInvulnMs = Math.max(0, this.hurtInvulnMs - delta);
@@ -393,7 +457,11 @@ export class Player {
         this.endDash();
       }
     } else {
-      const currentSpeed = this.moveSpeed * this.speedBuffMult * this.frenzySpeedMult;
+      const currentSpeed =
+        this.moveSpeed *
+        this.speedBuffMult *
+        this.frenzySpeedMult *
+        (this.hazardSlowMs > 0 ? this.hazardSlowFactor : 1);
       if (hasMoveInput) {
         this.sprite.setVelocity(
           this.lastMoveDir.x * currentSpeed + this.hurtKnockVx,
@@ -415,7 +483,7 @@ export class Player {
     // Primary attack triggers only on Left Mouse Button (not Right-Click Ultimate!) or Auto-Aim
     const pointer = this.scene.input.activePointer;
     const leftHeld = pointer.isDown && pointer.leftButtonDown();
-    const wantsToFire = this.aimMode === 'auto' || leftHeld;
+    const wantsToFire = !this.ultBlocksPrimary && (this.aimMode === 'auto' || leftHeld);
     if (wantsToFire && this.fireCooldownRemainingMs <= 0) {
       const angle = Phaser.Math.Angle.Between(
         this.sprite.x,
@@ -453,7 +521,12 @@ export class Player {
   private startDash(dir: Phaser.Math.Vector2): void {
     this.isDashing = true;
     this.dashTimerMs = this.dashDurationMs;
-    this.dashCooldownRemainingMs = this.dashCooldownMs;
+    this.dashCooldownRemainingMs = Math.round(
+      this.dashCooldownMs * (this.boneRelicBuffMs > 0 ? 0.75 : 1)
+    );
+    if (this.postDashDamageBonus > 0) {
+      this.postDashDamageBuffMs = 1500;
+    }
     this.dashDir.copy(dir).normalize();
     this.afterimageTimerMs = 0;
 

@@ -1,12 +1,23 @@
 import Phaser from 'phaser';
 import type { PlayerHudSnapshot } from '../entities/Player';
+import type { BossHudInfo } from '../systems/EnemyPool';
 import { userSettings } from '../state/Settings';
 import { soundFX } from '../assets/SoundFX';
 
 export const HUD_UPDATE_EVENT = 'hud:update';
 export const HUD_TOGGLE_MUTE_EVENT = 'hud:toggle-mute';
 export const HUD_BANNER_EVENT = 'hud:banner';
+export const HUD_BOSS_BANNER_EVENT = 'hud:boss-banner';
 export const HUD_RETURN_MENU_EVENT = 'hud:return-menu';
+
+type ExtendedBossHudInfo = BossHudInfo & {
+  phase?: number;
+  maxPhases?: number;
+  phaseThresholds?: number[];
+  isRecovering?: boolean;
+  bossColor?: number;
+  warningLabel?: string;
+};
 
 /**
  * Dedicated unzoomed combat HUD overlay scene (native 960x540 resolution).
@@ -31,12 +42,27 @@ export class HudScene extends Phaser.Scene {
   private muteText!: Phaser.GameObjects.Text;
 
   private bossContainer!: Phaser.GameObjects.Container;
+  private bossBg!: Phaser.GameObjects.Rectangle;
   private bossNameText!: Phaser.GameObjects.Text;
+  private bossHpGhostFill!: Phaser.GameObjects.Rectangle;
   private bossHpFill!: Phaser.GameObjects.Rectangle;
+  private bossPhaseTicks: Phaser.GameObjects.Rectangle[] = [];
+  private bossWarningBadge!: Phaser.GameObjects.Container;
+  private bossWarningBg!: Phaser.GameObjects.Rectangle;
+  private bossWarningText!: Phaser.GameObjects.Text;
   private bossOffscreenMarker!: Phaser.GameObjects.Container;
+  private bossMarkerBg!: Phaser.GameObjects.Arc;
+  private bossMarkerArrow!: Phaser.GameObjects.Triangle;
   private lowHpBorder!: Phaser.GameObjects.Rectangle;
 
   private bannerText!: Phaser.GameObjects.Text;
+  private bossBannerText!: Phaser.GameObjects.Text;
+  private bossTargetRatio = 1;
+  private bossGhostRatio = 1;
+  private bossBarActive = false;
+  private bossLastName = '';
+  private bossLastWarning = '';
+  private bossIsRecovering = false;
   private pauseOverlay!: Phaser.GameObjects.Container;
   private shakeToggleText!: Phaser.GameObjects.Text;
   private dmgNumToggleText!: Phaser.GameObjects.Text;
@@ -50,6 +76,8 @@ export class HudScene extends Phaser.Scene {
   private gameScene!: Phaser.Scene;
   private readonly onHudUpdateBound = (snap: PlayerHudSnapshot) => this.applySnapshot(snap);
   private readonly onBannerBound = (msg: string, color?: string) => this.showBanner(msg, color);
+  private readonly onBossBannerBound = (msg: string, color?: string) =>
+    this.showBossBanner(msg, color);
 
   constructor() {
     super({ key: 'HudScene' });
@@ -68,11 +96,11 @@ export class HudScene extends Phaser.Scene {
 
     // Off-screen boss directional marker
     this.bossOffscreenMarker = this.add.container(480, 270).setDepth(20).setVisible(false);
-    const markerBg = this.add
+    this.bossMarkerBg = this.add
       .circle(0, 0, 14, 0x240b18, 0.92)
       .setStrokeStyle(2, 0xff3355, 1);
-    const markerArrow = this.add.triangle(4, 0, -6, -6, -6, 6, 7, 0, 0xff5c7a);
-    this.bossOffscreenMarker.add([markerBg, markerArrow]);
+    this.bossMarkerArrow = this.add.triangle(4, 0, -6, -6, -6, 6, 7, 0, 0xff3355);
+    this.bossOffscreenMarker.add([this.bossMarkerBg, this.bossMarkerArrow]);
 
     // Full-width XP bar at top edge
     this.add.rectangle(480, 6, 960, 12, 0x100c1a, 0.92).setDepth(15);
@@ -240,13 +268,13 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(11);
 
-    // Boss HP Bar (hidden until an elite boss spawns)
-    this.bossContainer = this.add.container(480, topY + 56).setDepth(14).setVisible(false);
-    const bossBg = this.add
-      .rectangle(0, 0, 320, 30, 0x12081a, 0.85)
-      .setStrokeStyle(1, 0x9c27b0, 0.95);
+    // Boss HUD 2.0 (380x42 bar, ghost damage trail, phase ticks, warning badge)
+    this.bossContainer = this.add.container(480, topY + 57).setDepth(14).setVisible(false);
+    this.bossBg = this.add
+      .rectangle(0, 0, 380, 42, 0x12081a, 0.88)
+      .setStrokeStyle(2, 0x9c27b0, 0.95);
     this.bossNameText = this.add
-      .text(0, -8, 'ОГРОМНАЯ РУКА СКЕЛЕТА', {
+      .text(0, -10, 'ОГРОМНАЯ РУКА СКЕЛЕТА', {
         fontFamily: 'monospace',
         fontSize: '11px',
         fontStyle: 'bold',
@@ -255,11 +283,47 @@ export class HudScene extends Phaser.Scene {
         strokeThickness: 2,
       })
       .setOrigin(0.5);
-    const bossBarBg = this.add.rectangle(0, 7, 296, 8, 0x26101c).setStrokeStyle(1, 0x732033);
-    this.bossHpFill = this.add
-      .rectangle(-147, 7, 294, 6, 0xff3355)
+    const bossBarBg = this.add.rectangle(0, 9, 356, 12, 0x26101c).setStrokeStyle(1, 0x732033);
+    this.bossHpGhostFill = this.add
+      .rectangle(-176, 9, 352, 8, 0xffffff, 0.88)
       .setOrigin(0, 0.5);
-    this.bossContainer.add([bossBg, this.bossNameText, bossBarBg, this.bossHpFill]);
+    this.bossHpFill = this.add
+      .rectangle(-176, 9, 352, 8, 0xff3355)
+      .setOrigin(0, 0.5);
+
+    this.bossPhaseTicks = [];
+    for (let i = 0; i < 2; i++) {
+      const tick = this.add
+        .rectangle(0, 9, 2, 12, 0xfff3d6, 0.92)
+        .setVisible(false);
+      this.bossPhaseTicks.push(tick);
+    }
+
+    this.bossWarningBadge = this.add.container(0, 32).setVisible(false);
+    this.bossWarningBg = this.add
+      .rectangle(0, 0, 190, 18, 0x3b0b18, 0.94)
+      .setStrokeStyle(1.5, 0xffe066, 0.95);
+    this.bossWarningText = this.add
+      .text(0, 0, '', {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#ffe066',
+        stroke: '#08060d',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5);
+    this.bossWarningBadge.add([this.bossWarningBg, this.bossWarningText]);
+
+    this.bossContainer.add([
+      this.bossBg,
+      this.bossNameText,
+      bossBarBg,
+      this.bossHpGhostFill,
+      this.bossHpFill,
+      ...this.bossPhaseTicks,
+      this.bossWarningBadge,
+    ]);
 
     // Top-right stats & audio button
     this.add
@@ -306,7 +370,21 @@ export class HudScene extends Phaser.Scene {
       this.gameScene.events.emit(HUD_TOGGLE_MUTE_EVENT);
     });
 
-    // Event banner (Boss spawn / Level up)
+    // Dramatic boss spawn / phase change banner (separate channel above regular banner)
+    this.bossBannerText = this.add
+      .text(480, 114, '', {
+        fontFamily: 'monospace',
+        fontSize: '21px',
+        fontStyle: 'bold',
+        color: '#ff5c7a',
+        stroke: '#08060d',
+        strokeThickness: 5,
+      })
+      .setOrigin(0.5)
+      .setDepth(26)
+      .setAlpha(0);
+
+    // Event banner (Upgrades / Level up / Relics)
     this.bannerText = this.add
       .text(480, 142, '', {
         fontFamily: 'monospace',
@@ -437,10 +515,77 @@ export class HudScene extends Phaser.Scene {
     this.gameScene = this.scene.get('GameScene');
     this.gameScene.events.on(HUD_UPDATE_EVENT, this.onHudUpdateBound);
     this.gameScene.events.on(HUD_BANNER_EVENT, this.onBannerBound);
+    this.gameScene.events.on(HUD_BOSS_BANNER_EVENT, this.onBossBannerBound);
+
+    this.bossTargetRatio = 1;
+    this.bossGhostRatio = 1;
+    this.bossBarActive = false;
+    this.bossLastName = '';
+    this.bossLastWarning = '';
+    this.bossIsRecovering = false;
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.gameScene.events.off(HUD_UPDATE_EVENT, this.onHudUpdateBound);
       this.gameScene.events.off(HUD_BANNER_EVENT, this.onBannerBound);
+      this.gameScene.events.off(HUD_BOSS_BANNER_EVENT, this.onBossBannerBound);
+      this.bossBarActive = false;
+      this.bossIsRecovering = false;
+      this.bossLastName = '';
+      this.bossLastWarning = '';
+    });
+  }
+
+  public update(time: number, delta: number): void {
+    if (!this.bossBarActive) return;
+
+    if (this.bossGhostRatio > this.bossTargetRatio) {
+      const dt = Math.min(0.1, delta / 1000);
+      const dropSpeed = Math.max(0.24, (this.bossGhostRatio - this.bossTargetRatio) * 3.4);
+      this.bossGhostRatio = Math.max(
+        this.bossTargetRatio,
+        this.bossGhostRatio - dropSpeed * dt
+      );
+      this.bossHpGhostFill.setScale(this.bossGhostRatio, 1);
+    }
+
+    if (this.bossIsRecovering) {
+      const pulse = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(time * 0.016));
+      this.bossBg.setStrokeStyle(2.5, 0xffe066, pulse);
+    }
+
+    if (this.bossWarningBadge.visible) {
+      const warnPulse = 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(time * 0.018));
+      this.bossWarningBg.setStrokeStyle(1.5, 0xffe066, warnPulse);
+    }
+  }
+
+  private showBossBanner(message: string, color = '#ff5c7a'): void {
+    this.tweens.killTweensOf(this.bossBannerText);
+    this.bossBannerText
+      .setText(message)
+      .setColor(color)
+      .setAlpha(1)
+      .setScale(0.78);
+
+    this.tweens.add({
+      targets: this.bossBannerText,
+      scale: 1.04,
+      duration: 180,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: this.bossBannerText,
+          scale: 1,
+          duration: 120,
+          ease: 'Sine.easeOut',
+        });
+        this.tweens.add({
+          targets: this.bossBannerText,
+          alpha: 0,
+          delay: 2100,
+          duration: 550,
+        });
+      },
     });
   }
 
@@ -533,15 +678,83 @@ export class HudScene extends Phaser.Scene {
     this.muteText.setText(snap.muted ? '[M] ЗВУК: ВЫКЛ' : '[M] ЗВУК: ВКЛ');
     this.muteText.setColor(snap.muted ? '#85789e' : '#d4c9eb');
 
-    // Boss HP Bar & off-screen directional pointer
+    // Boss HUD 2.0 & off-screen directional pointer
     if (snap.boss) {
-      this.bossContainer.setVisible(true);
-      this.bossNameText.setText(`${snap.boss.name.toUpperCase()}  (${snap.boss.hp}/${snap.boss.maxHp})`);
-      const bossRatio = Phaser.Math.Clamp(snap.boss.hp / Math.max(1, snap.boss.maxHp), 0, 1);
-      this.bossHpFill.setScale(bossRatio, 1);
+      const boss: ExtendedBossHudInfo = snap.boss;
+      const bossColor = boss.bossColor ?? 0x9c27b0;
+      const markerColor = boss.bossColor ?? 0xff3355;
+      const fillColor = boss.bossColor ?? 0xff3355;
+      const bossRatio = Phaser.Math.Clamp(boss.hp / Math.max(1, boss.maxHp), 0, 1);
 
-      if (!snap.boss.onScreen) {
-        const a = snap.boss.angleFromPlayer;
+      this.bossContainer.setVisible(true);
+
+      if (!this.bossBarActive || this.bossLastName !== boss.name) {
+        this.bossBarActive = true;
+        this.bossLastName = boss.name;
+        this.bossGhostRatio = bossRatio;
+        this.bossHpGhostFill.setScale(bossRatio, 1);
+      } else if (bossRatio > this.bossGhostRatio) {
+        this.bossGhostRatio = bossRatio;
+        this.bossHpGhostFill.setScale(bossRatio, 1);
+      }
+      this.bossTargetRatio = bossRatio;
+
+      const phaseTag = boss.phase !== undefined ? ` [Ф${boss.phase}]` : '';
+      const isRecovering = boss.isRecovering === true;
+      this.bossIsRecovering = isRecovering;
+
+      if (isRecovering) {
+        const pulse = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(this.time.now * 0.016));
+        this.bossBg.setStrokeStyle(2.5, 0xffe066, pulse);
+        this.bossNameText
+          .setText(`${boss.name.toUpperCase()}${phaseTag}  (${boss.hp}/${boss.maxHp})  УЯЗВИМ!`)
+          .setColor('#ffe066');
+      } else {
+        this.bossBg.setStrokeStyle(2, bossColor, 0.95);
+        this.bossNameText
+          .setText(`${boss.name.toUpperCase()}${phaseTag}  (${boss.hp}/${boss.maxHp})`)
+          .setColor('#f7d6ff');
+      }
+
+      this.bossHpFill.setFillStyle(fillColor, 1).setScale(bossRatio, 1);
+
+      // Pre-allocated vertical phase threshold ticks
+      const thresholds = boss.phaseThresholds;
+      for (let i = 0; i < this.bossPhaseTicks.length; i++) {
+        const tick = this.bossPhaseTicks[i];
+        const t = thresholds && i < thresholds.length ? thresholds[i] : undefined;
+        if (t !== undefined && t > 0 && t < 1) {
+          tick
+            .setPosition(-176 + Math.round(352 * t), 9)
+            .setAlpha(bossRatio > t ? 0.92 : 0.35)
+            .setVisible(true);
+        } else {
+          tick.setVisible(false);
+        }
+      }
+
+      // Boss telegraph warning badge directly below HP bar
+      const rawWarning = boss.warningLabel?.trim() ?? '';
+      if (rawWarning.length > 0) {
+        this.bossWarningBadge.setVisible(true);
+        if (rawWarning !== this.bossLastWarning) {
+          this.bossLastWarning = rawWarning;
+          const displayLabel = rawWarning.startsWith('▲') ? rawWarning : `▲ ${rawWarning}`;
+          this.bossWarningText.setText(displayLabel);
+          const badgeWidth = Math.max(152, Math.ceil(this.bossWarningText.width) + 24);
+          this.bossWarningBg.setSize(badgeWidth, 18);
+        }
+      } else {
+        this.bossWarningBadge.setVisible(false);
+        this.bossLastWarning = '';
+      }
+
+      // Off-screen boss pointer tinted to boss color
+      this.bossMarkerBg.setStrokeStyle(2, markerColor, 1);
+      this.bossMarkerArrow.setFillStyle(markerColor, 1);
+
+      if (!boss.onScreen) {
+        const a = boss.angleFromPlayer;
         const rx = 430;
         const ry = 225;
         const cos = Math.cos(a);
@@ -559,7 +772,12 @@ export class HudScene extends Phaser.Scene {
       }
     } else {
       this.bossContainer.setVisible(false);
+      this.bossWarningBadge.setVisible(false);
       this.bossOffscreenMarker.setVisible(false);
+      this.bossBarActive = false;
+      this.bossIsRecovering = false;
+      this.bossLastName = '';
+      this.bossLastWarning = '';
     }
 
     // Active spells bar

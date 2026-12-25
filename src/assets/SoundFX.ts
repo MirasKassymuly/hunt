@@ -37,7 +37,13 @@ export type SfxName =
   | 'flask'
   | 'corpseBlast'
   | 'bone'
-  | 'flaskThrow';
+  | 'flaskThrow'
+  | 'toadBlast'
+  | 'shieldBlock'
+  | 'wraithPhase'
+  | 'cultChant'
+  | 'bellToll'
+  | 'stagCharge';
 
 interface SfxOptions {
   pitchSemitones?: number;
@@ -127,7 +133,8 @@ class SoundFXManager {
 
     if (this.activeVoices >= this.maxVoices) return;
     const nowMs = performance.now();
-    const minGapMs = name === 'hit' || name === 'xp' || name === 'blade' ? 40 : 24;
+    const minGapMs =
+      name === 'hit' || name === 'xp' || name === 'blade' || name === 'shieldBlock' ? 40 : 24;
     const last = this.lastPlayedAt.get(name) ?? 0;
     if (nowMs - last < minGapMs) return;
     this.lastPlayedAt.set(name, nowMs);
@@ -470,6 +477,99 @@ class SoundFXManager {
           freqEnd: 560 * pitchMult,
           duration: 0.08,
           gain: 0.06 * vol,
+        });
+        break;
+
+      case 'toadBlast':
+        this.playNoise(ctx, { duration: 0.24, gain: 0.16 * vol, highpass: 260 });
+        this.playTone(ctx, {
+          type: 'sawtooth',
+          freqStart: 220 * pitchMult,
+          freqEnd: 46 * pitchMult,
+          duration: 0.26,
+          gain: 0.15 * vol,
+        });
+        this.playTone(ctx, {
+          type: 'triangle',
+          freqStart: 420 * pitchMult,
+          freqEnd: 110 * pitchMult,
+          duration: 0.12,
+          gain: 0.09 * vol,
+        });
+        break;
+
+      case 'shieldBlock':
+        this.playTone(ctx, {
+          type: 'square',
+          freqStart: 880 * pitchMult,
+          freqEnd: 520 * pitchMult,
+          duration: 0.075,
+          gain: 0.095 * vol,
+        });
+        this.playNoise(ctx, { duration: 0.05, gain: 0.08 * vol, highpass: 2000 });
+        break;
+
+      case 'wraithPhase':
+        this.playNoise(ctx, { duration: 0.2, gain: 0.09 * vol, highpass: 1700 });
+        this.playTone(ctx, {
+          type: 'sine',
+          freqStart: 760 * pitchMult,
+          freqEnd: 310 * pitchMult,
+          duration: 0.22,
+          gain: 0.1 * vol,
+        });
+        break;
+
+      case 'cultChant':
+        this.playTone(ctx, {
+          type: 'triangle',
+          freqStart: 146.8 * pitchMult,
+          freqEnd: 130.8 * pitchMult,
+          duration: 0.34,
+          gain: 0.12 * vol,
+        });
+        this.playTone(ctx, {
+          type: 'sawtooth',
+          freqStart: 220 * pitchMult,
+          freqEnd: 196 * pitchMult,
+          duration: 0.32,
+          gain: 0.065 * vol,
+        });
+        break;
+
+      case 'bellToll':
+        this.playTone(ctx, {
+          type: 'triangle',
+          freqStart: 196 * pitchMult,
+          freqEnd: 191 * pitchMult,
+          duration: 0.68,
+          gain: 0.17 * vol,
+        });
+        this.playTone(ctx, {
+          type: 'sine',
+          freqStart: 468 * pitchMult,
+          freqEnd: 460 * pitchMult,
+          duration: 0.52,
+          gain: 0.085 * vol,
+        });
+        this.playNoise(ctx, { duration: 0.06, gain: 0.07 * vol, highpass: 2400 });
+        break;
+
+      case 'stagCharge':
+        this.playNoise(ctx, { duration: 0.32, gain: 0.16 * vol, highpass: 300 });
+        this.playTone(ctx, {
+          type: 'sawtooth',
+          freqStart: 138 * pitchMult,
+          freqEnd: 62 * pitchMult,
+          duration: 0.36,
+          gain: 0.16 * vol,
+        });
+        this.playTone(ctx, {
+          type: 'square',
+          freqStart: 210 * pitchMult,
+          freqEnd: 92 * pitchMult,
+          duration: 0.24,
+          gain: 0.08 * vol,
         });
         break;
     }

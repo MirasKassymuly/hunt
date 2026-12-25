@@ -45,11 +45,15 @@ export class ProjectilePool {
     lifeMs: number,
     damage = 10,
     pierce = 0,
-    isEmpowered = false
+    isEmpowered = false,
+    textureKey?: string
   ): PooledProjectile | null {
     const proj = this.inactive.pop();
     if (!proj) return null;
 
+    if (textureKey) {
+      proj.setTexture(textureKey);
+    }
     proj.setActive(true).setVisible(true);
     proj.setPosition(x, y);
     proj.setDepth(9);
@@ -68,7 +72,10 @@ export class ProjectilePool {
 
     const body = proj.body as Phaser.Physics.Arcade.Body;
     body.enable = true;
-    body.setCircle(6, 4, 4);
+    const hitR = textureKey ? 7 : 6;
+    const offX = Math.max(0, Math.round(proj.width / 2 - hitR));
+    const offY = Math.max(0, Math.round(proj.height / 2 - hitR));
+    body.setCircle(hitR, offX, offY);
     body.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
 
     this.active.push(proj);

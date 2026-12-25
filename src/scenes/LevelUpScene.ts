@@ -6,11 +6,14 @@ export interface LevelUpSceneData {
   level: number;
   choices: UpgradeChoice[];
   onPick: (upgradeId: UpgradeId) => void;
+  headerOverride?: string;
+  subtitleOverride?: string;
+  bonusLevelsOnPick?: number;
 }
 
 /**
- * Pause overlay displayed when player levels up: pick 1 of 3 upgrade cards
- * via mouse click or hotkeys [1], [2], [3].
+ * Pause overlay displayed when player levels up (or claims a Boss Relic):
+ * pick 1 of 3 upgrade cards via mouse click or hotkeys [1], [2], [3].
  */
 export class LevelUpScene extends Phaser.Scene {
   private dataPayload!: LevelUpSceneData;
@@ -33,9 +36,20 @@ export class LevelUpScene extends Phaser.Scene {
     // Dim backdrop
     this.add.rectangle(480, 270, 960, 540, 0x05030b, 0.78).setDepth(0);
 
+    const bonusLevels = Math.floor(this.dataPayload.bonusLevelsOnPick ?? 1);
+    const hasBonusLevels = bonusLevels > 1;
+    const headerText = this.dataPayload.headerOverride ?? `УРОВЕНЬ ${this.dataPayload.level}!`;
+    const subtitleText =
+      this.dataPayload.subtitleOverride ??
+      'ВЫБЕРИ ОДНО УЛУЧШЕНИЕ (КЛИК ИЛИ КЛАВИШИ 1 / 2 / 3)';
+
+    const headerY = hasBonusLevels ? 58 : 74;
+    const subtitleY = hasBonusLevels ? 124 : 108;
+    const cardY = hasBonusLevels ? 304 : 292;
+
     // Header
     this.add
-      .text(480, 74, `УРОВЕНЬ ${this.dataPayload.level}!`, {
+      .text(480, headerY, headerText, {
         fontFamily: 'monospace',
         fontSize: '30px',
         fontStyle: 'bold',
@@ -45,8 +59,37 @@ export class LevelUpScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
+    if (hasBonusLevels) {
+      const levelsWord = bonusLevels >= 2 && bonusLevels <= 4 ? 'УРОВНЯ' : 'УРОВНЕЙ';
+      const badgeLabel = `+${bonusLevels} ${levelsWord} ЗА ВЫБОР!`;
+      const badgeContainer = this.add.container(480, 94);
+      const pill = this.add
+        .rectangle(0, 0, 260, 24, 0x3b1224, 0.96)
+        .setStrokeStyle(2, 0xffb703, 0.95);
+      const pillText = this.add
+        .text(0, 0, badgeLabel, {
+          fontFamily: 'monospace',
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: '#ffe066',
+          stroke: '#08060d',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5);
+      badgeContainer.add([pill, pillText]);
+
+      this.tweens.add({
+        targets: badgeContainer,
+        scale: 1.05,
+        duration: 520,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
+
     this.add
-      .text(480, 108, 'ВЫБЕРИ ОДНО УЛУЧШЕНИЕ (КЛИК ИЛИ КЛАВИШИ 1 / 2 / 3)', {
+      .text(480, subtitleY, subtitleText, {
         fontFamily: 'monospace',
         fontSize: '12px',
         color: '#c9bddb',
@@ -60,7 +103,6 @@ export class LevelUpScene extends Phaser.Scene {
     const gap = 26;
     const totalW = cardWidth * 3 + gap * 2;
     const startX = 480 - totalW / 2 + cardWidth / 2;
-    const cardY = 292;
 
     this.dataPayload.choices.forEach((choice, idx) => {
       const cx = startX + idx * (cardWidth + gap);

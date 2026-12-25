@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { PALETTE } from '../config/Palette';
+import type { EnemyId } from '../config/Enemies';
 import { UPGRADE_REGISTRY, type UpgradeId } from '../config/Upgrades';
 import { metaProgression } from '../state/MetaProgression';
 import { soundFX } from '../assets/SoundFX';
 import { Player, type ClassStatusHudBadge } from '../entities/Player';
+import { BossHazardSystem } from '../systems/BossHazardSystem';
 import { CameraJuice } from '../systems/CameraJuice';
 import { DamageNumbers } from '../systems/DamageNumbers';
 import { EnemyPool, type PooledEnemy } from '../systems/EnemyPool';
@@ -16,6 +18,7 @@ import { WaveDirector } from '../systems/WaveDirector';
 import { WeaponSystem } from '../systems/WeaponSystem';
 import {
   HUD_BANNER_EVENT,
+  HUD_BOSS_BANNER_EVENT,
   HUD_RETURN_MENU_EVENT,
   HUD_TOGGLE_MUTE_EVENT,
   HUD_UPDATE_EVENT,
@@ -35,6 +38,7 @@ export class GameScene extends Phaser.Scene {
   private pillars!: Phaser.Physics.Arcade.StaticGroup;
   private boltPool!: ProjectilePool;
   private enemySpitPool!: ProjectilePool;
+  private bossProjPool!: ProjectilePool;
   private enemyPool!: EnemyPool;
   private pickupSystem!: PickupSystem;
   private damageNumbers!: DamageNumbers;
@@ -43,6 +47,7 @@ export class GameScene extends Phaser.Scene {
   private ultimateSystem!: UltimateSystem;
   private minionSystem!: MinionSystem;
   private hazardZones!: HazardZoneSystem;
+  private bossHazards!: BossHazardSystem;
 
   private sparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private dashDustEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -55,12 +60,21 @@ export class GameScene extends Phaser.Scene {
   private lastAimAngle = 0;
   private paused = false;
   private levelingUp = false;
-  private pendingLevelUps = 0;
+  private readonly pendingLevelUpQueue: Array<{
+    headerOverride?: string;
+    subtitleOverride?: string;
+    bonusLevelsOnPick?: number;
+  }> = [];
   private gameEnded = false;
   private bossKills = 0;
   private vampireCritCounter = 0;
   private killStreak = 0;
   private killStreakResetMs = 0;
+  private hitstopIcdMs = 0;
+  private rangerDashIcdMs = 0;
+  private bonusBoltCdMs = 0;
+  private bellRelicTimerMs = 0;
+  private readonly barrageHitStamp = new WeakMap<PooledEnemy, number>();
 
   constructor() {
     super({ key: 'GameScene' });
@@ -69,12 +83,16 @@ export class GameScene extends Phaser.Scene {
   public create(): void {
     this.paused = false;
     this.levelingUp = false;
-    this.pendingLevelUps = 0;
+    this.pendingLevelUpQueue.length = 0;
     this.gameEnded = false;
     this.bossKills = 0;
     this.vampireCritCounter = 0;
     this.killStreak = 0;
     this.killStreakResetMs = 0;
+    this.hitstopIcdMs = 0;
+    this.rangerDashIcdMs = 0;
+    this.bonusBoltCdMs = 0;
+    this.bellRelicTimerMs = 0;
     this.physics.world.resume();
     this.anims.resumeAll();
     this.input.mouse?.disableContextMenu();
@@ -124,6 +142,7 @@ export class GameScene extends Phaser.Scene {
     );
     this.boltPool = new ProjectilePool(this, 'arcane_bolt', 160, worldBounds);
     this.enemySpitPool = new ProjectilePool(this, 'llama_spit', 80, worldBounds);
+    this.bossProjPool = new ProjectilePool(this, 'boss_bone_shard', 96, worldBounds);
     this.enemyPool = new EnemyPool(this, 160);
     this.pickupSystem = new PickupSystem(this, 260);
     this.damageNumbers = new DamageNumbers(this, 64);
@@ -135,8 +154,9 @@ export class GameScene extends Phaser.Scene {
       this.player.weaponStyle.startingSpell
     );
     this.ultimateSystem = new UltimateSystem(this);
-    this.minionSystem = new MinionSystem(this, 16);
-    this.hazardZones = new HazardZoneSystem(this, 20);
+    this.minionSystem = new MinionSystem(this, 18);
+    this.hazardZones = new HazardZoneSystem(this, 34);
+    this.bossHazards = new BossHazardSystem(this, 28);
 
     // Necromancer enters the crypt with 1 loyal skeleton bodyguard right away
     if (selectedClass === 'necromancer') {
@@ -202,7 +222,12 @@ export class GameScene extends Phaser.Scene {
 
     // Collisions & Overlaps
     this.physics.add.collider(this.player.sprite, this.pillars);
-    this.physics.add.collider(this.enemyPool.group, this.pillars);
+    this.physics.add.collider(
+      this.enemyPool.group,
+      this.pillars,
+      undefined,
+      (enemyObj) => !(enemyObj as PooledEnemy).bossDashThroughPillars
+    );
 
     this.physics.add.overlap(this.boltPool.group, this.pillars, (projObj) => {
       const bolt = projObj as PooledProjectile;
@@ -214,7 +239,13 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.overlap(this.weaponSystem.fireballPool.group, this.pillars, (projObj) => {
       const fb = projObj as PooledProjectile;
       if (!fb.active) return;
-      this.weaponSystem.explodeFireball(fb, this.enemyPool, this.getWeaponFxCallbacks());
+      this.weaponSystem.explodeFireball(
+        fb,
+        this.enemyPool,
+        this.getWeaponFxCallbacks(),
+        this.hazardZones,
+        this.player
+      );
     });
 
     this.physics.add.overlap(this.weaponSystem.arrowPool.group, this.pillars, (projObj) => {
@@ -266,6 +297,13 @@ export class GameScene extends Phaser.Scene {
       this.enemySpitPool.release(spit);
     });
 
+    this.physics.add.overlap(this.bossProjPool.group, this.pillars, (projObj) => {
+      const proj = projObj as PooledProjectile;
+      if (!proj.active) return;
+      this.spawnBossProjSplash(proj.x, proj.y);
+      this.bossProjPool.release(proj);
+    });
+
     this.physics.add.overlap(this.boltPool.group, this.enemyPool.group, (projObj, enemyObj) => {
       const bolt = projObj as PooledProjectile;
       const enemy = enemyObj as PooledEnemy;
@@ -282,11 +320,17 @@ export class GameScene extends Phaser.Scene {
         const fb = projObj as PooledProjectile;
         const enemy = enemyObj as PooledEnemy;
         if (!fb.active || !enemy.active) return;
-        this.weaponSystem.explodeFireball(fb, this.enemyPool, this.getWeaponFxCallbacks());
+        this.weaponSystem.explodeFireball(
+          fb,
+          this.enemyPool,
+          this.getWeaponFxCallbacks(),
+          this.hazardZones,
+          this.player
+        );
       }
     );
 
-    // Ranger arrows vs enemies
+    // Ranger arrows vs enemies (with 0.35x diminishing returns on barrage shotgun hits)
     this.physics.add.overlap(
       this.weaponSystem.arrowPool.group,
       this.enemyPool.group,
@@ -298,7 +342,19 @@ export class GameScene extends Phaser.Scene {
         arrow.hitTargets.add(enemy);
         this.hitBloodEmitter.setParticleTint(0xa6ff96);
         this.hitBloodEmitter.explode(5, arrow.x, arrow.y);
-        this.applyCombatDamage(enemy, arrow.damage, arrow.rotation, 145, true, arrow.isEmpowered);
+
+        let arrowDmg = arrow.damage;
+        if (arrow.isEmpowered) {
+          const now = this.time.now;
+          const prev = this.barrageHitStamp.get(enemy) ?? -9999;
+          if (now - prev < 140) {
+            arrowDmg = Math.max(1, Math.round(arrowDmg * 0.35));
+          } else {
+            this.barrageHitStamp.set(enemy, now);
+          }
+        }
+
+        this.applyCombatDamage(enemy, arrowDmg, arrow.rotation, 145, true, arrow.isEmpowered);
         if (arrow.pierceLeft > 0) {
           arrow.pierceLeft--;
         } else {
@@ -338,6 +394,7 @@ export class GameScene extends Phaser.Scene {
         if (!bone.active || !enemy.active) return;
         if (bone.hitTargets.has(enemy)) return;
         bone.hitTargets.add(enemy);
+        this.enemyPool.applyMark(enemy, 3000);
         this.hitBloodEmitter.setParticleTint(0xc77dff);
         this.hitBloodEmitter.explode(6, bone.x, bone.y);
         this.applyCombatDamage(enemy, bone.damage, bone.rotation, 165, true, false);
@@ -375,8 +432,8 @@ export class GameScene extends Phaser.Scene {
 
     this.physics.add.overlap(this.player.sprite, this.enemyPool.group, (_pObj, enemyObj) => {
       const enemy = enemyObj as PooledEnemy;
-      if (!enemy.active) return;
-      this.damagePlayer(enemy.contactDamage, enemy.x, enemy.y);
+      if (!enemy.active || enemy.isIntangible || enemy.behaviorPhase === 'dying') return;
+      this.damagePlayer(this.enemyPool.getEffectiveContactDamage(enemy), enemy.x, enemy.y);
     });
 
     this.physics.add.overlap(this.player.sprite, this.enemySpitPool.group, (_pObj, projObj) => {
@@ -385,6 +442,14 @@ export class GameScene extends Phaser.Scene {
       this.spawnSpitSplash(spit.x, spit.y);
       this.damagePlayer(spit.damage, spit.x, spit.y);
       this.enemySpitPool.release(spit);
+    });
+
+    this.physics.add.overlap(this.player.sprite, this.bossProjPool.group, (_pObj, projObj) => {
+      const proj = projObj as PooledProjectile;
+      if (!proj.active) return;
+      this.spawnBossProjSplash(proj.x, proj.y);
+      this.damagePlayer(proj.damage, proj.x, proj.y);
+      this.bossProjPool.release(proj);
     });
 
     // Camera follow & trauma shake
@@ -455,6 +520,7 @@ export class GameScene extends Phaser.Scene {
       this.events.off(HUD_RETURN_MENU_EVENT, onReturnMenu);
       this.boltPool.destroy();
       this.enemySpitPool.destroy();
+      this.bossProjPool.destroy();
       this.enemyPool.destroy();
       this.pickupSystem.destroy();
       this.damageNumbers.destroy();
@@ -462,6 +528,7 @@ export class GameScene extends Phaser.Scene {
       this.ultimateSystem.destroy();
       this.minionSystem.destroy();
       this.hazardZones.destroy();
+      this.bossHazards.destroy();
       this.player.destroy();
     });
   }
@@ -484,6 +551,15 @@ export class GameScene extends Phaser.Scene {
       if (this.killStreakResetMs === 0) {
         this.killStreak = 0;
       }
+    }
+    if (this.hitstopIcdMs > 0) {
+      this.hitstopIcdMs = Math.max(0, this.hitstopIcdMs - clampedDelta);
+    }
+    if (this.rangerDashIcdMs > 0) {
+      this.rangerDashIcdMs = Math.max(0, this.rangerDashIcdMs - clampedDelta);
+    }
+    if (this.bonusBoltCdMs > 0) {
+      this.bonusBoltCdMs = Math.max(0, this.bonusBoltCdMs - clampedDelta);
     }
 
     // Aim target
@@ -512,7 +588,11 @@ export class GameScene extends Phaser.Scene {
       this.crosshair.setAlpha(0.95);
     }
 
-    const primaryCooldownMs = this.weaponSystem.getPrimaryCooldownMs(this.player);
+    const rawPrimaryCd = this.weaponSystem.getPrimaryCooldownMs(this.player);
+    const primaryCooldownMs =
+      this.player.boneRelicBuffMs > 0
+        ? Math.max(85, Math.round(rawPrimaryCd * 0.82))
+        : rawPrimaryCd;
     const aimAngle = Phaser.Math.Angle.Between(
       this.player.sprite.x,
       this.player.sprite.y,
@@ -544,7 +624,26 @@ export class GameScene extends Phaser.Scene {
       this.hazardZones,
       fx
     );
-    this.ultimateSystem.update(clampedDelta, this.player, this.weaponSystem, this.enemyPool, fx);
+    this.ultimateSystem.update(
+      clampedDelta,
+      this.player,
+      this.weaponSystem,
+      this.enemyPool,
+      fx,
+      this.enemySpitPool
+    );
+
+    // Non-Mage classes that picked Arcane Bolt fire it on its own independent cooldown
+    if (
+      this.player.weaponStyle.primaryAttack !== 'arcane_bolt' &&
+      this.weaponSystem.spellLevels.arcane_bolt > 0 &&
+      !this.player.ultBlocksPrimary &&
+      this.bonusBoltCdMs <= 0
+    ) {
+      const boltProfile = this.weaponSystem.getArcaneBoltProfile(this.player);
+      this.bonusBoltCdMs = boltProfile.cooldownMs;
+      this.fireArcaneBoltFan(this.player.sprite.x, this.player.sprite.y, aimAngle, false);
+    }
     this.minionSystem.update(
       clampedDelta,
       this.player,
@@ -552,50 +651,174 @@ export class GameScene extends Phaser.Scene {
       fx,
       this.weaponSystem.getNecroMinionDamageMult()
     );
-    this.hazardZones.update(clampedDelta, this.enemyPool, fx);
+    this.hazardZones.update(
+      clampedDelta,
+      this.enemyPool,
+      fx,
+      this.player,
+      (dmg, hx, hy) => this.damagePlayer(dmg, hx, hy)
+    );
+    this.bossHazards.update(
+      clampedDelta,
+      this.player,
+      (dmg, hx, hy) => this.damagePlayer(dmg, hx, hy),
+      (bx, by, radius, color) => {
+        soundFX.play('bellToll', { pitchSemitones: -3, volume: 0.9 });
+        this.cameraJuice.addTrauma(0.26);
+        this.hitBloodEmitter.setParticleTint(color);
+        this.hitBloodEmitter.explode(14, bx, by);
+        const burst = this.add
+          .circle(bx, by, radius, color, 0.22)
+          .setStrokeStyle(3, 0xffe066, 0.9)
+          .setScale(0.25)
+          .setDepth(13);
+        this.tweens.add({
+          targets: burst,
+          scale: 1,
+          alpha: 0,
+          duration: 240,
+          ease: 'Quad.easeOut',
+          onComplete: () => {
+            if (burst.scene) burst.destroy();
+          },
+        });
+      }
+    );
 
-    // Endless Wave Director
+    // Boss #2 Relic: Bell Resonance periodic bronze shockwave every 6.5s
+    if (this.player.hasBellRelic) {
+      this.bellRelicTimerMs -= clampedDelta;
+      if (this.bellRelicTimerMs <= 0) {
+        this.bellRelicTimerMs = 6500;
+        this.triggerBellRelicPulse();
+      }
+    }
+
+    // Endless Wave Director (scales weights, respects maxConcurrent & active boss)
+    const hasBoss =
+      this.enemyPool.getActiveBossInfo(
+        this.cameras.main.worldView,
+        this.player.sprite.x,
+        this.player.sprite.y
+      ) !== null;
     const spawns = this.waveDirector.update(
       clampedDelta,
       this.cameras.main.worldView,
       this.enemyPool.activeCount,
-      MAX_ACTIVE_ENEMIES
+      MAX_ACTIVE_ENEMIES,
+      hasBoss,
+      (id) => this.enemyPool.getCountById(id)
     );
     for (const s of spawns) {
       const spawned = this.enemyPool.spawn(s.id, s.x, s.y, s.hpMultiplier, s.damageMultiplier);
       if (spawned && spawned.def.isBoss) {
-        this.cameraJuice.addTrauma(0.55);
+        this.cameraJuice.addTrauma(0.58);
+        const bossHex =
+          spawned.def.id === 'bell_warden'
+            ? '#ff9f43'
+            : spawned.def.id === 'crimson_stag'
+              ? '#ff4d6d'
+              : '#f5ead6';
         this.events.emit(
-          HUD_BANNER_EVENT,
-          `${spawned.def.name.toUpperCase()} ПРОБУДИЛАСЬ!`,
-          '#ff5c8a'
+          HUD_BOSS_BANNER_EVENT,
+          `${spawned.def.name.toUpperCase()} — ПРОБУЖДЕНИЕ!`,
+          bossHex
         );
       }
     }
 
-    // Enemies
-    this.enemyPool.update(clampedDelta, this.player.sprite.x, this.player.sprite.y, {
-      onEnemyShoot: (x, y, angle, speed, damage) => {
-        this.enemySpitPool.spawn(x, y, angle, speed, 2100, damage, 0);
+    // Enemies (passing player velocity for Rabbit/Llama/Wraith predictive AI & multi-phase bosses)
+    const pBody = this.player.sprite.body as Phaser.Physics.Arcade.Body;
+    this.enemyPool.update(
+      clampedDelta,
+      this.player.sprite.x,
+      this.player.sprite.y,
+      {
+        onEnemyShoot: (x, y, angle, speed, damage) => {
+          this.enemySpitPool.spawn(x, y, angle, speed, 2100, damage, 0);
+        },
+        onBossSlam: (x, y, radius, damage) => {
+          this.cameraJuice.addTrauma(0.55);
+          this.spawnBossSlamRing(x, y, radius);
+          const dist = Phaser.Math.Distance.Between(
+            x,
+            y,
+            this.player.sprite.x,
+            this.player.sprite.y
+          );
+          if (dist <= radius + 12) {
+            this.damagePlayer(damage, x, y);
+          }
+        },
+        onToadExplode: (x, y, radius, playerDmg, friendlyDmg, isWeak) => {
+          this.handleToadExplosion(x, y, radius, playerDmg, friendlyDmg, isWeak);
+        },
+        onGolemSlam: (x, y, radius, damage) => {
+          this.cameraJuice.addTrauma(0.32);
+          this.spawnGolemSlamRing(x, y, radius);
+          const dist = Phaser.Math.Distance.Between(
+            x,
+            y,
+            this.player.sprite.x,
+            this.player.sprite.y
+          );
+          if (dist <= radius + 10) {
+            this.damagePlayer(damage, x, y);
+          }
+        },
+        onCultSummon: (x, y) => {
+          if (this.enemyPool.activeCount >= MAX_ACTIVE_ENEMIES) return;
+          const elapsedMin = this.waveDirector.elapsedSeconds / 60;
+          const hpM = (1 + elapsedMin * 0.36) * 0.6;
+          const dmgM = 1 + elapsedMin * 0.14;
+          this.enemyPool.spawn('rabbit', x, y, hpM, dmgM, true);
+          this.hitBloodEmitter.setParticleTint(0xff2950);
+          this.hitBloodEmitter.explode(6, x, y);
+        },
+        onBossShoot: (x, y, angle, speed, damage, textureKey) => {
+          this.bossProjPool.spawn(x, y, angle, speed, 2600, damage, 0, false, textureKey);
+        },
+        onBossPhaseShift: (bossName, phase, title, color) => {
+          this.cameraJuice.addTrauma(0.52);
+          this.cameras.main.flash(180, 145, 22, 42, false);
+          this.events.emit(
+            HUD_BOSS_BANNER_EVENT,
+            `${bossName.toUpperCase()} • ФАЗА ${phase}: ${title}`,
+            color
+          );
+        },
+        onBossBellRing: (x, y, maxRadius, speed, damage) => {
+          this.cameraJuice.addTrauma(0.34);
+          this.bossHazards.spawnBellRing(x, y, maxRadius, speed, damage);
+        },
+        onBossConsecration: (x, y, radius, telegraphMs, damage) => {
+          this.bossHazards.spawnConsecration(x, y, radius, telegraphMs, damage);
+        },
+        onBossFirePatch: (x, y) => {
+          this.bossHazards.spawnFirePatch(x, y, 34, 4500, 8);
+        },
+        onBossBloodRing: (x, y) => {
+          this.cameraJuice.addTrauma(0.45);
+          this.bossHazards.spawnBloodRing(x, y, 470, 255, 8000, 5000, 9);
+        },
+        onBossSummon: (id, x, y) => {
+          if (this.enemyPool.activeCount >= MAX_ACTIVE_ENEMIES) return;
+          const elapsedMin = this.waveDirector.elapsedSeconds / 60;
+          const hpM = (1 + elapsedMin * 0.36) * 0.65;
+          const dmgM = 1 + elapsedMin * 0.14;
+          this.enemyPool.spawn(id, x, y, hpM, dmgM, true);
+          this.hitBloodEmitter.setParticleTint(0xff8c2b);
+          this.hitBloodEmitter.explode(6, x, y);
+        },
       },
-      onBossSlam: (x, y, radius, damage) => {
-        this.cameraJuice.addTrauma(0.55);
-        this.spawnBossSlamRing(x, y, radius);
-        const dist = Phaser.Math.Distance.Between(
-          x,
-          y,
-          this.player.sprite.x,
-          this.player.sprite.y
-        );
-        if (dist <= radius + 12) {
-          this.damagePlayer(damage, x, y);
-        }
-      },
-    });
+      pBody.velocity.x,
+      pBody.velocity.y
+    );
 
     // Projectiles
     this.boltPool.update(clampedDelta, (x, y) => this.onBoltImpact(x, y));
     this.enemySpitPool.update(clampedDelta, (x, y) => this.spawnSpitSplash(x, y));
+    this.bossProjPool.update(clampedDelta, (x, y) => this.spawnBossProjSplash(x, y));
 
     // Pickups
     const collected = this.pickupSystem.update(
@@ -604,6 +827,17 @@ export class GameScene extends Phaser.Scene {
       this.player.sprite.y,
       this.player.magnetRadius
     );
+    if (collected.healGained > 0) {
+      const healed = this.player.heal(collected.healGained);
+      if (healed > 0) {
+        this.damageNumbers.spawn(
+          this.player.sprite.x,
+          this.player.sprite.y - 18,
+          `+${healed}`,
+          'heal'
+        );
+      }
+    }
     if (collected.goldGained > 0) {
       const gained = Math.max(1, Math.round(collected.goldGained * this.player.goldMultiplier));
       this.player.gold += gained;
@@ -618,8 +852,15 @@ export class GameScene extends Phaser.Scene {
       const levels = this.player.addXp(collected.xpGained);
       if (levels > 0) {
         this.sparkEmitter.explode(16, this.player.sprite.x, this.player.sprite.y);
-        this.pendingLevelUps += levels;
+        for (let i = 0; i < levels; i++) {
+          this.pendingLevelUpQueue.push({});
+        }
         this.openNextLevelUpOverlay();
+      }
+    }
+    if (collected.collectedRelics.length > 0) {
+      for (let i = 0; i < collected.collectedRelics.length; i++) {
+        this.handleBossRelicCollected(collected.collectedRelics[i]);
       }
     }
 
@@ -629,7 +870,7 @@ export class GameScene extends Phaser.Scene {
 
   private tryActivateUltimate(): void {
     if (this.isSimulationFrozen()) return;
-    this.ultimateSystem.tryActivate(
+    const activated = this.ultimateSystem.tryActivate(
       this.player,
       this.lastAimAngle,
       this.weaponSystem,
@@ -637,6 +878,9 @@ export class GameScene extends Phaser.Scene {
       this.minionSystem,
       this.getWeaponFxCallbacks()
     );
+    if (activated && this.player.hasBellRelic) {
+      this.triggerBellRelicPulse();
+    }
   }
 
   private handlePrimaryAttack(x: number, y: number, angle: number): void {
@@ -649,18 +893,12 @@ export class GameScene extends Phaser.Scene {
         this.enemyPool,
         this.getWeaponFxCallbacks()
       );
-      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
-        this.fireArcaneBoltFan(x, y, angle, false);
-      }
       return;
     }
 
     if (atk === 'arrow_shot') {
       soundFX.play('bow', { pitchSemitones: Phaser.Math.Between(-2, 2) });
       this.weaponSystem.fireRangerArrows(x, y, angle, this.player, 1, 0.1, false);
-      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
-        this.fireArcaneBoltFan(x, y, angle, false);
-      }
       return;
     }
 
@@ -671,34 +909,23 @@ export class GameScene extends Phaser.Scene {
         this.enemyPool,
         this.getWeaponFxCallbacks()
       );
-      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
-        this.fireArcaneBoltFan(x, y, angle, false);
-      }
       return;
     }
 
     if (atk === 'blood_daggers') {
       this.weaponSystem.fireBloodDaggers(x, y, angle, this.player);
-      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
-        this.fireArcaneBoltFan(x, y, angle, false);
-      }
       return;
     }
 
     if (atk === 'bone_bolt') {
       this.weaponSystem.fireBoneBolt(x, y, angle, this.player);
-      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
-        this.fireArcaneBoltFan(x, y, angle, false);
-      }
       return;
     }
 
     if (atk === 'acid_flask') {
       soundFX.play('flaskThrow', { pitchSemitones: Phaser.Math.Between(-2, 2), volume: 0.9 });
-      this.weaponSystem.throwAcidFlask(x, y, angle, this.player);
-      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
-        this.fireArcaneBoltFan(x, y, angle, false);
-      }
+      const targetDist = Phaser.Math.Distance.Between(x, y, this.aimTarget.x, this.aimTarget.y);
+      this.weaponSystem.throwAcidFlask(x, y, angle, this.player, targetDist);
       return;
     }
 
@@ -710,14 +937,19 @@ export class GameScene extends Phaser.Scene {
     soundFX.play('bolt', { pitchSemitones: isResonance ? 5 : 0 });
     this.fireArcaneBoltFan(x, y, angle, isResonance);
 
-    // Mage exclusive upgrade: Double Echo multicast chance
+    // Mage exclusive upgrade: Double Echo multicast chance (uses live lastAimAngle!)
     if (isMage) {
       const echoLvl = this.weaponSystem.getClassUpgradeLevel('cls_mage_multicast');
-      if (echoLvl > 0 && Math.random() < echoLvl * 0.18) {
+      if (echoLvl > 0 && Math.random() < echoLvl * 0.14) {
         this.time.delayedCall(90, () => {
           if (this.isSimulationFrozen() || this.player.isDead) return;
           soundFX.play('bolt', { pitchSemitones: 3, volume: 0.7 });
-          this.fireArcaneBoltFan(this.player.sprite.x, this.player.sprite.y, angle, false);
+          this.fireArcaneBoltFan(
+            this.player.sprite.x,
+            this.player.sprite.y,
+            this.lastAimAngle,
+            false
+          );
         });
       }
     }
@@ -743,9 +975,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private openNextLevelUpOverlay(): void {
-    if (this.gameEnded || this.pendingLevelUps <= 0 || this.levelingUp) return;
+    if (this.gameEnded || this.pendingLevelUpQueue.length === 0 || this.levelingUp) return;
 
-    this.pendingLevelUps--;
+    const spec = this.pendingLevelUpQueue.shift()!;
+    const bonusLevels = Math.max(1, spec.bonusLevelsOnPick ?? 1);
     this.levelingUp = true;
     this.physics.world.pause();
     this.anims.pauseAll();
@@ -755,17 +988,24 @@ export class GameScene extends Phaser.Scene {
     const data: LevelUpSceneData = {
       level: this.player.level,
       choices: this.weaponSystem.rollChoices(3),
+      headerOverride: spec.headerOverride,
+      subtitleOverride: spec.subtitleOverride,
+      bonusLevelsOnPick: bonusLevels > 1 ? bonusLevels : undefined,
       onPick: (upgradeId: UpgradeId) => {
-        this.weaponSystem.applyUpgrade(upgradeId, this.player);
+        for (let i = 0; i < bonusLevels; i++) {
+          this.weaponSystem.applyUpgrade(upgradeId, this.player);
+        }
         const def = UPGRADE_REGISTRY[upgradeId];
         this.events.emit(
           HUD_BANNER_EVENT,
-          `${def.name.toUpperCase()}!`,
+          bonusLevels > 1
+            ? `${def.name.toUpperCase()} (+${bonusLevels})!`
+            : `${def.name.toUpperCase()}!`,
           def.kind === 'class' ? '#ffe066' : '#7cf0ff'
         );
 
         this.levelingUp = false;
-        if (this.pendingLevelUps > 0) {
+        if (this.pendingLevelUpQueue.length > 0) {
           this.openNextLevelUpOverlay();
         } else {
           this.physics.world.resume();
@@ -786,11 +1026,17 @@ export class GameScene extends Phaser.Scene {
     empowered: boolean
   ): void {
     const boltProfile = this.weaponSystem.getArcaneBoltProfile(this.player);
-    const dmgMult = empowered ? (this.player.masteryBonuses.passiveUpgraded ? 2.2 : 2.0) : 1;
-    const dmg = Math.round(boltProfile.damage * dmgMult);
     const count = boltProfile.count;
+    const centerIdx = Math.floor(count / 2);
     const startOffset = -((count - 1) * boltProfile.spreadRad) / 2;
     for (let i = 0; i < count; i++) {
+      const isCenterEmpowered = empowered && i === centerIdx;
+      const dmgMult = isCenterEmpowered
+        ? this.player.masteryBonuses.passiveUpgraded
+          ? 2.2
+          : 2.0
+        : 1;
+      const dmg = Math.round(boltProfile.damage * dmgMult);
       const a = angle + startOffset + i * boltProfile.spreadRad;
       this.boltPool.spawn(
         x + Math.cos(a) * 14,
@@ -800,7 +1046,7 @@ export class GameScene extends Phaser.Scene {
         BOLT_LIFETIME_MS,
         dmg,
         boltProfile.pierce,
-        empowered
+        isCenterEmpowered
       );
     }
   }
@@ -867,47 +1113,83 @@ export class GameScene extends Phaser.Scene {
     hitAngle: number,
     knockback: number,
     allowCrit: boolean,
-    forceCrit = false
+    forceCrit = false,
+    isDirectional = true
   ): void {
-    if (!enemy.active) return;
+    if (!enemy.active || enemy.isIntangible || enemy.behaviorPhase === 'dying') return;
 
-    const isCrit = forceCrit || (allowCrit && Math.random() < this.player.critChance);
+    // Golem frontal stone shield blocks crits and cuts directional damage to 25% (65% if acid-corroded)
+    const shieldMult = this.enemyPool.getShieldDamageMult(enemy, hitAngle, isDirectional);
+    const shielded = shieldMult < 1;
+
+    const isCrit = !shielded && (forceCrit || (allowCrit && Math.random() < this.player.critChance));
     const vampMult = this.weaponSystem.getVampireLowHpDamageMult(this.player);
-    const acidVuln = enemy.acidVulnMult;
+    const dashMult = this.player.getPostDashDamageMult();
+    const vuln = this.enemyPool.getEffectiveVulnerability(enemy);
+    const extraCritMult =
+      this.player.heroClass.id === 'ranger'
+        ? this.weaponSystem.getRangerOvercapCritBonus(this.player)
+        : 0;
+    const effectiveCritMult = this.player.critMultiplier + extraCritMult;
     const dmg = Math.max(
       1,
-      Math.round(baseDamage * vampMult * acidVuln * (isCrit ? this.player.critMultiplier : 1))
+      Math.round(
+        baseDamage *
+          shieldMult *
+          vampMult *
+          dashMult *
+          vuln *
+          (isCrit ? effectiveCritMult : 1)
+      )
     );
 
     const ex = enemy.x;
     const ey = enemy.y;
     const def = enemy.def;
+    const wasWindupToad = def.id === 'bloat_toad' && enemy.behaviorPhase === 'windup';
+    const wasSummoned = enemy.isSummoned;
     const killed = this.enemyPool.applyDamage(
       enemy,
       dmg,
       hitAngle,
-      isCrit ? knockback * 1.35 : knockback
+      shielded ? knockback * 0.25 : isCrit ? knockback * 1.35 : knockback
     );
 
-    this.damageNumbers.spawn(ex, ey - 10, isCrit ? `${dmg}!` : `${dmg}`, isCrit ? 'crit' : 'normal');
+    this.damageNumbers.spawn(
+      ex,
+      ey - 10,
+      shielded ? `${dmg}` : isCrit ? `${dmg}!` : `${dmg}`,
+      isCrit ? 'crit' : 'normal'
+    );
 
-    if (isCrit) {
+    if (shielded) {
+      soundFX.play('shieldBlock', { pitchSemitones: Phaser.Math.Between(-2, 2), volume: 0.9 });
+      this.hitBloodEmitter.setParticleTint(0xa5aec7);
+      this.hitBloodEmitter.explode(4, ex, ey);
+    } else if (isCrit) {
       soundFX.play('crit', { pitchSemitones: Phaser.Math.Between(-1, 2) });
-      this.cameraJuice.addTrauma(0.18);
-      this.cameraJuice.triggerHitstop(28);
+      this.cameraJuice.addTrauma(0.16);
+      if (this.hitstopIcdMs <= 0 && !forceCrit) {
+        this.cameraJuice.triggerHitstop(26);
+        this.hitstopIcdMs = 160;
+      }
 
-      // Ranger passive: Predator Instinct stacks speed & fire rate on every crit
+      // Ranger passive: Predator Instinct stacks speed & fire rate + trims dash CD on crits
       if (this.player.heroClass.id === 'ranger') {
         const frenzyLvl = this.weaponSystem.getClassUpgradeLevel('cls_ranger_frenzy');
         const upgraded = this.player.masteryBonuses.passiveUpgraded;
-        const perStack = (upgraded ? 0.16 : 0.12) + frenzyLvl * 0.08;
+        const perStack = (upgraded ? 0.16 : 0.12) + frenzyLvl * 0.06;
         this.player.triggerPredatorFrenzy(perStack, upgraded ? 2600 : 2200);
+        if (this.rangerDashIcdMs <= 0) {
+          this.player.reduceDashCooldown(40);
+          this.rangerDashIcdMs = 150;
+        }
       }
 
       // Vampire passive: lifesteal proc on crits
       if (this.player.heroClass.id === 'vampire') {
         this.vampireCritCounter++;
-        const critCadence = this.player.masteryBonuses.passiveUpgraded ? 2 : 3;
+        const critCadence = this.player.masteryBonuses.passiveUpgraded ? 3 : 4;
         if (this.vampireCritCounter % critCadence === 0) {
           this.triggerVampireLifesteal();
         }
@@ -917,13 +1199,27 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (killed) {
-      this.onEnemyKilled(ex, ey, def.id, def.isBoss, def.xpValue, def.goldChance, def.goldValue);
+      if (wasWindupToad) {
+        this.handleToadExplosion(ex, ey, 78, 24, 48, false);
+      }
+      if (def.id === 'cult_goat') {
+        this.enemyPool.triggerDeathPurge(ex, ey, 260);
+      }
+      this.onEnemyKilled(
+        ex,
+        ey,
+        def.id,
+        def.isBoss,
+        wasSummoned ? Math.max(2, Math.round(def.xpValue * 0.2)) : def.xpValue,
+        wasSummoned ? 0 : def.goldChance,
+        wasSummoned ? 0 : def.goldValue
+      );
     }
   }
 
   private triggerVampireLifesteal(): void {
     const fangsLvl = this.weaponSystem.getClassUpgradeLevel('cls_vampire_fangs');
-    const healAmt = 3 + fangsLvl * 2;
+    const healAmt = 3 + fangsLvl;
     const healed = this.player.heal(healAmt);
     if (healed > 0) {
       soundFX.play('heal', { volume: 0.8 });
@@ -949,6 +1245,11 @@ export class GameScene extends Phaser.Scene {
     this.killStreak = Math.min(12, this.killStreak + 1);
     this.killStreakResetMs = 700;
 
+    // Boss #3 Relic (Apex Hunter Mark): -300ms Ultimate CD on every kill
+    if (this.player.hasStagRelic) {
+      this.ultimateSystem.reduceCooldown(300);
+    }
+
     // Vampire passive: lifesteal proc on kills
     if (this.player.heroClass.id === 'vampire') {
       const killCadence = this.player.masteryBonuses.passiveUpgraded ? 3 : 4;
@@ -966,7 +1267,7 @@ export class GameScene extends Phaser.Scene {
           y,
           this.weaponSystem.getNecroMaxMinions(this.player),
           22000,
-          false
+          true
         );
         if (raised) {
           soundFX.play('summon', { pitchSemitones: Phaser.Math.Between(-2, 3), volume: 0.75 });
@@ -980,15 +1281,23 @@ export class GameScene extends Phaser.Scene {
     this.cameraJuice.addTrauma(isBoss ? 0.65 : 0.12);
     if (isBoss) {
       this.bossKills++;
+      this.bossHazards.clearAll();
+      this.pickupSystem.magnetizeAll();
       this.cameraJuice.triggerHitstop(85);
-      this.events.emit(HUD_BANNER_EVENT, 'БОСС ПОВЕРЖЕН!', '#ffd166');
+      this.events.emit(HUD_BOSS_BANNER_EVENT, 'БОСС ПОВЕРЖЕН! ЗАБЕРИ РЕЛИКВИЮ!', '#ffd166');
     }
 
     const tintByEnemy: Record<string, number> = {
-      slime: 0x65d654,
+      slime: 0x4a8059,
       rabbit: 0xd92638,
-      llama: 0xd9c8b4,
+      llama: 0x87727c,
+      bloat_toad: 0xff9500,
+      crypt_golem: 0x767e99,
+      veil_wraith: 0xff2ea6,
+      cult_goat: 0xff1f4b,
       skeleton_hand: 0xe8e0cf,
+      bell_warden: 0xff8c2b,
+      crimson_stag: 0xff2950,
     };
     this.hitBloodEmitter.setParticleTint(tintByEnemy[enemyId] ?? 0xffffff);
     this.hitBloodEmitter.explode(isBoss ? 28 : 10, x, y);
@@ -1000,6 +1309,8 @@ export class GameScene extends Phaser.Scene {
       for (let i = 0; i < 8; i++) {
         this.pickupSystem.spawn(x, y, 'gold', Math.max(2, Math.round(goldValue / 8)));
       }
+      this.pickupSystem.spawn(x - 20, y, 'heal_orb', Math.max(25, Math.round(this.player.maxHp * 0.28)));
+      this.pickupSystem.spawn(x + 20, y, 'boss_relic', 1, enemyId as EnemyId);
     } else {
       this.pickupSystem.spawn(x, y, xpValue >= 14 ? 'xp_large' : 'xp', xpValue);
       if (Math.random() <= goldChance) {
@@ -1022,13 +1333,25 @@ export class GameScene extends Phaser.Scene {
     this.cameraJuice.addTrauma(0.45);
     this.cameras.main.flash(110, 160, 20, 35, false);
 
-    // Knight passive: Cursed Armor thorns burst on taking damage
+    // Knight passive: Cursed Armor thorns burst on taking damage (+3 HP per kill, cap +9)
     if (this.player.heroClass.id === 'knight' && !this.player.isDead) {
-      this.weaponSystem.triggerKnightThornsBurst(
+      const thornsKills = this.weaponSystem.triggerKnightThornsBurst(
         this.player,
         this.enemyPool,
         this.getWeaponFxCallbacks()
       );
+      if (thornsKills > 0) {
+        const healed = this.player.heal(Math.min(9, thornsKills * 3));
+        if (healed > 0) {
+          soundFX.play('heal', { volume: 0.75 });
+          this.damageNumbers.spawn(
+            this.player.sprite.x,
+            this.player.sprite.y - 18,
+            `+${healed}`,
+            'heal'
+          );
+        }
+      }
     }
 
     if (this.player.isDead) {
@@ -1070,8 +1393,192 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnSpitSplash(x: number, y: number): void {
-    this.hitBloodEmitter.setParticleTint(0x7cf046);
+    this.hitBloodEmitter.setParticleTint(0xffea47);
     this.hitBloodEmitter.explode(6, x, y);
+  }
+
+  private spawnBossProjSplash(x: number, y: number): void {
+    this.hitBloodEmitter.setParticleTint(0xff5c8a);
+    this.hitBloodEmitter.explode(7, x, y);
+  }
+
+  private handleBossRelicCollected(bossId: EnemyId): void {
+    this.cameraJuice.addTrauma(0.32);
+    this.sparkEmitter.explode(24, this.player.sprite.x, this.player.sprite.y);
+
+    if (bossId === 'bell_warden') {
+      this.player.hasBellRelic = true;
+      this.bellRelicTimerMs = 1200;
+      this.events.emit(
+        HUD_BOSS_BANNER_EVENT,
+        'РЕЛИКВИЯ: НАБАТ РЕЗОНАНСА (УДАРНАЯ ВОЛНА КАЖДЫЕ 6.5с + УЛЬТА)',
+        '#ff9f43'
+      );
+      this.pendingLevelUpQueue.push({
+        headerOverride: '★ ОСКОЛОК ПОГРЕБАЛЬНОГО НАБАТА ★',
+        subtitleOverride: 'РЕЛИКВИЯ ЗВОНАРЯ • ВЫБРАННОЕ УЛУЧШЕНИЕ ПОЛУЧИТ +2 УРОВНЯ!',
+        bonusLevelsOnPick: 2,
+      });
+      this.openNextLevelUpOverlay();
+      return;
+    }
+
+    if (bossId === 'crimson_stag') {
+      this.player.hasStagRelic = true;
+      this.weaponSystem.syncPlayerStats(this.player);
+      const healed = this.player.heal(this.player.maxHp);
+      if (healed > 0) {
+        this.damageNumbers.spawn(
+          this.player.sprite.x,
+          this.player.sprite.y - 20,
+          `+${healed}`,
+          'heal'
+        );
+      }
+      this.ultimateSystem.resetCooldown();
+      this.events.emit(
+        HUD_BOSS_BANNER_EVENT,
+        'РЕЛИКВИЯ: ВЕНЕЦ ОХОТЫ (+12% КРИТ, +30% КРИТ-УРОН, -0.3с КД УЛЬТЫ ЗА КИЛЛ)',
+        '#ff4d6d'
+      );
+      this.pendingLevelUpQueue.push(
+        {
+          headerOverride: '★ ВЕНЕЦ БАГРОВОЙ ОХОТЫ (1 / 2) ★',
+          subtitleOverride: 'ТРОФЕЙ ОЛЕНЯ БЕЗДНЫ • ВЫБЕРИ ПЕРВОЕ УЛУЧШЕНИЕ',
+        },
+        {
+          headerOverride: '★ ВЕНЕЦ БАГРОВОЙ ОХОТЫ (2 / 2) ★',
+          subtitleOverride: 'ТРОФЕЙ ОЛЕНЯ БЕЗДНЫ • ВЫБЕРИ ВТОРОЕ УЛУЧШЕНИЕ',
+        }
+      );
+      this.openNextLevelUpOverlay();
+      return;
+    }
+
+    // Default / Boss #1: Skeleton Hand -> Bone Reliquary
+    this.player.boneRelicBuffMs = 14000;
+    this.events.emit(
+      HUD_BOSS_BANNER_EVENT,
+      'РЕЛИКВИЯ: КОСТЯНОЙ РЕЛИКВАРИЙ (14с: +22% СКР АТАКИ И -25% КД РЫВКА)',
+      '#ffe066'
+    );
+    this.pendingLevelUpQueue.push({
+      headerOverride: '★ КОСТЯНОЙ РЕЛИКВАРИЙ ★',
+      subtitleOverride: 'ТРОФЕЙ КОСТЯНОЙ РУКИ • ВЫБЕРИ УЛУЧШЕНИЕ',
+    });
+    this.openNextLevelUpOverlay();
+  }
+
+  private triggerBellRelicPulse(): void {
+    const px = this.player.sprite.x;
+    const py = this.player.sprite.y;
+    const radius = 145;
+    const dmg = Math.round(this.player.baseDamage * 2.2 * this.player.damageMultiplier);
+
+    soundFX.play('bellToll', { pitchSemitones: 3, volume: 0.78 });
+    this.cameraJuice.addTrauma(0.18);
+    this.hitBloodEmitter.setParticleTint(0xff9f43);
+    this.hitBloodEmitter.explode(14, px, py);
+
+    const ring = this.add
+      .circle(px, py, radius, 0xff9f43, 0.14)
+      .setStrokeStyle(4, 0xffe066, 0.92)
+      .setScale(0.15)
+      .setDepth(13);
+
+    this.tweens.add({
+      targets: ring,
+      scale: 1,
+      alpha: 0,
+      duration: 300,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        if (ring.scene) ring.destroy();
+      },
+    });
+
+    const targets = this.enemyPool.getEnemiesInRadius(px, py, radius);
+    const snapshot = targets.slice();
+    for (let i = 0; i < snapshot.length; i++) {
+      const target = snapshot[i];
+      if (!target.active) continue;
+      const angle = Math.atan2(target.y - py, target.x - px);
+      this.applyCombatDamage(target, dmg, angle, 280, true, false, false);
+    }
+  }
+
+  private handleToadExplosion(
+    x: number,
+    y: number,
+    radius: number,
+    playerDamage: number,
+    friendlyDamage: number,
+    isWeak: boolean
+  ): void {
+    soundFX.play('toadBlast', { volume: isWeak ? 0.75 : 1.0 });
+    this.cameraJuice.addTrauma(isWeak ? 0.2 : 0.36);
+    this.hitBloodEmitter.setParticleTint(0xff9500);
+    this.hitBloodEmitter.explode(isWeak ? 12 : 20, x, y);
+
+    const ring = this.add
+      .circle(x, y, radius, 0xff9500, 0.28)
+      .setStrokeStyle(3, 0xfff056, 0.95)
+      .setScale(0.2)
+      .setDepth(13);
+
+    this.tweens.add({
+      targets: ring,
+      scale: 1,
+      alpha: 0,
+      duration: 240,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        if (ring.scene) ring.destroy();
+      },
+    });
+
+    // Damage player if caught in blast
+    const pDist = Phaser.Math.Distance.Between(x, y, this.player.sprite.x, this.player.sprite.y);
+    if (pDist <= radius + 8) {
+      this.damagePlayer(playerDamage, x, y);
+    }
+
+    // Friendly fire: living powder-keg blasts nearby enemies (ignores Golem frontal shield!)
+    const nearby = this.enemyPool.getEnemiesInRadius(x, y, radius + 12);
+    const snapshot = nearby.slice();
+    for (let i = 0; i < snapshot.length; i++) {
+      const target = snapshot[i];
+      if (!target.active) continue;
+      const a = Math.atan2(target.y - y, target.x - x);
+      this.applyCombatDamage(target, friendlyDamage, a, 240, false, false, false);
+    }
+
+    // Chain-ignite nearby Bloat Toads and leave a sulfur puddle
+    this.enemyPool.igniteNearbyToads(x, y, radius + 24);
+    this.hazardZones.spawnEnemySulfurPool(x, y, isWeak ? 48 : 60, isWeak ? 3500 : 4800, 6);
+  }
+
+  private spawnGolemSlamRing(x: number, y: number, radius: number): void {
+    soundFX.play('impact', { pitchSemitones: -7, volume: 1.1 });
+    this.hitBloodEmitter.setParticleTint(0xa5aec7);
+    this.hitBloodEmitter.explode(14, x, y);
+
+    const ring = this.add
+      .circle(x, y, radius, 0x767e99, 0.24)
+      .setStrokeStyle(3, 0xff9e2c, 0.95)
+      .setScale(0.2)
+      .setDepth(13);
+
+    this.tweens.add({
+      targets: ring,
+      scale: 1,
+      alpha: 0,
+      duration: 240,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        if (ring.scene) ring.destroy();
+      },
+    });
   }
 
   private spawnBossSlamRing(x: number, y: number, radius: number): void {
@@ -1096,16 +1603,17 @@ export class GameScene extends Phaser.Scene {
     switch (id) {
       case 'mage': {
         const cadence = this.player.masteryBonuses.passiveUpgraded ? 4 : 5;
+        const multLabel = this.player.masteryBonuses.passiveUpgraded ? 'x2.2' : 'x2';
         const charge = this.player.primaryShotCount % cadence;
         const ready = charge === cadence - 1;
         return {
-          text: ready ? '★ РЕЗОНАНС: ГОТОВ (x2)!' : `РЕЗОНАНС: ${charge} / ${cadence}`,
+          text: ready ? `★ РЕЗОНАНС: ГОТОВ (${multLabel})!` : `РЕЗОНАНС: ${charge} / ${cadence}`,
           color: ready ? '#ffe066' : '#7cf0ff',
           borderColor: ready ? 0xffd166 : 0x6ce8ff,
         };
       }
       case 'knight': {
-        const pct = Math.round(this.player.damageReduction * 100);
+        const pct = Math.round(this.player.getEffectiveDamageReduction() * 100);
         return {
           text: `БРОНЯ: -${pct}% УРОНА  •  ШИПЫ`,
           color: '#ff8fa3',

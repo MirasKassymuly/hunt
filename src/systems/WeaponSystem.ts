@@ -74,6 +74,8 @@ export class WeaponSystem {
   private lightningCooldownMs = 1500;
   private frostCooldownMs = 2000;
   private lightningFadeMs = 0;
+  private cachedBaseDamage = 15;
+  private cachedDamageMult = 1;
 
   constructor(
     scene: Phaser.Scene,
@@ -190,10 +192,8 @@ export class WeaponSystem {
       return Math.max(150, Math.round(370 * player.cooldownMultiplier));
     }
     if (atk === 'arrow_shot') {
-      return Math.max(
-        95,
-        Math.round(230 * player.cooldownMultiplier * player.frenzyAttackSpeedMult)
-      );
+      const rawCd = 255 * player.cooldownMultiplier * player.frenzyAttackSpeedMult;
+      return Math.max(85, Math.round(rawCd));
     }
     if (atk === 'blood_claws') {
       return Math.max(120, Math.round(235 * player.cooldownMultiplier));
@@ -210,11 +210,21 @@ export class WeaponSystem {
     return this.getArcaneBoltProfile(player).cooldownMs;
   }
 
+  /**
+   * Converts Ranger attack-speed overcap (below the 85ms floor) into bonus crit multiplier.
+   */
+  public getRangerOvercapCritBonus(player: Player): number {
+    if (player.weaponStyle.primaryAttack !== 'arrow_shot') return 0;
+    const rawCd = 255 * player.cooldownMultiplier * player.frenzyAttackSpeedMult;
+    if (rawCd >= 85) return 0;
+    return (85 / Math.max(1, rawCd) - 1) * 0.5;
+  }
+
   public getNecroMaxMinions(player: Player): number {
-    const base = player.masteryBonuses.passiveUpgraded ? 8 : 6;
+    const base = player.masteryBonuses.passiveUpgraded ? 7 : 5;
     const styleBonus = player.weaponStyle.bonuses?.extraMinions ?? 0;
     const cardBonus = this.getClassUpgradeLevel('cls_necro_horde') * 2;
-    return Math.min(14, base + styleBonus + cardBonus);
+    return Math.min(16, base + styleBonus + cardBonus);
   }
 
   public getNecroSummonChance(player: Player): number {
@@ -223,13 +233,13 @@ export class WeaponSystem {
   }
 
   public getNecroMinionDamageMult(): number {
-    return 1 + this.getClassUpgradeLevel('cls_necro_power') * 0.35;
+    return 1 + this.getClassUpgradeLevel('cls_necro_power') * 0.22;
   }
 
   public fireBoneBolt(x: number, y: number, angle: number, player: Player): void {
     const powerLvl = this.getClassUpgradeLevel('cls_necro_power');
     const dmg = Math.round(
-      player.baseDamage * 1.15 * (1 + powerLvl * 0.35) * player.damageMultiplier
+      player.baseDamage * 1.15 * (1 + powerLvl * 0.22) * player.damageMultiplier
     );
     soundFX.play('bone', { pitchSemitones: Phaser.Math.Between(-2, 2), volume: 0.95 });
     this.bonePool.spawn(
@@ -249,13 +259,14 @@ export class WeaponSystem {
     y: number,
     angle: number,
     player: Player,
-    speed = 350,
-    lifeMs = 660
+    targetDistPx = 220,
+    speed = 400
   ): void {
     const acidLvl = this.getClassUpgradeLevel('cls_alch_acid');
     const splashDmg = Math.round(
       player.baseDamage * 0.95 * (1 + acidLvl * 0.3) * player.damageMultiplier
     );
+    const lifeMs = Math.round((Phaser.Math.Clamp(targetDistPx, 75, 340) / speed) * 1000);
     this.flaskPool.spawn(
       x + Math.cos(angle) * 14,
       y + Math.sin(angle) * 14,
@@ -281,34 +292,42 @@ export class WeaponSystem {
     const durLvl = this.getClassUpgradeLevel('cls_alch_duration');
     const upgraded = player.masteryBonuses.passiveUpgraded;
 
-    const radius = 58 + acidLvl * 14;
-    const durationMs = (upgraded ? 5400 : 4200) + durLvl * 1200;
+    const radius = 58 + acidLvl * 10;
+    const durationMs = (upgraded ? 4800 : 4000) + durLvl * 800;
     const tickDmg = Math.max(
       2,
-      Math.round(player.baseDamage * 0.5 * (1 + acidLvl * 0.3) * player.damageMultiplier)
+      Math.round(player.baseDamage * 0.45 * (1 + acidLvl * 0.2) * player.damageMultiplier)
     );
-    const vulnMult = (upgraded ? 1.4 : 1.25) + durLvl * 0.12;
+    const vulnMult = Math.min(1.45, (upgraded ? 1.25 : 1.15) + durLvl * 0.06);
+    const slowFactor = player.weaponStyle.bonuses?.acidSlowBonus ? 0.66 : 0.74;
 
     soundFX.play('flask', { pitchSemitones: Phaser.Math.Between(-2, 3), volume: 0.85 });
     fx.onExplosionSparks(x, y, 0xa2ff54, 10);
 
-    hazardZones.spawnAcidPool(x, y, radius, durationMs, tickDmg, vulnMult);
+    hazardZones.spawnAcidPool(x, y, radius, durationMs, tickDmg, vulnMult, slowFactor);
 
-    // Instant splash hit on enemies near shatter point
-    const splashTargets = enemyPool.getEnemiesInRadius(x, y, 44);
+    // Instant splash hit on enemies near shatter point (damage BEFORE applyAcid to avoid double-buff)
+    const splashRadius = Math.round(radius * 0.75);
+    const splashTargets = enemyPool.getEnemiesInRadius(x, y, splashRadius);
     for (const enemy of splashTargets) {
-      enemyPool.applyAcid(enemy, vulnMult, 0.74, 720);
       const a = Math.atan2(enemy.y - y, enemy.x - x);
       fx.onDamageEnemy(enemy, splashDamage, a, 105, true);
+      if (enemy.active) {
+        enemyPool.applyAcid(enemy, vulnMult, slowFactor, 720);
+      }
     }
   }
 
   public getVampireLowHpDamageMult(player: Player): number {
     if (player.heroClass.id !== 'vampire') return 1;
     const missingRatio = Phaser.Math.Clamp(1 - player.hp / Math.max(1, player.maxHp), 0, 1);
+    const effectiveMissing =
+      player.vampireInertiaMissingRatio > 0
+        ? Math.max(missingRatio, player.vampireInertiaMissingRatio)
+        : missingRatio;
     const furyLvl = this.getClassUpgradeLevel('cls_vampire_fury');
     const maxBonus = (player.masteryBonuses.passiveUpgraded ? 0.65 : 0.45) + furyLvl * 0.2;
-    return 1 + missingRatio * maxBonus;
+    return 1 + Math.pow(Phaser.Math.Clamp(effectiveMissing, 0, 1), 0.72) * maxBonus;
   }
 
   public fireRangerArrows(
@@ -322,8 +341,9 @@ export class WeaponSystem {
   ): void {
     const pierceLvl = this.getClassUpgradeLevel('cls_ranger_pierce');
     const pierce = 1 + pierceLvl + (guaranteedCrit ? 2 : 0);
+    const barrageScale = guaranteedCrit ? 0.8 : 1;
     const dmg = Math.round(
-      player.baseDamage * (1 + pierceLvl * 0.2) * player.damageMultiplier
+      player.baseDamage * (1 + pierceLvl * 0.2) * barrageScale * player.damageMultiplier
     );
     const speed = guaranteedCrit ? 790 : 730;
     const startOffset = -((count - 1) * spreadRad) / 2;
@@ -352,10 +372,10 @@ export class WeaponSystem {
     const px = player.sprite.x;
     const py = player.sprite.y;
     const fangsLvl = this.getClassUpgradeLevel('cls_vampire_fangs');
-    const radius = 74;
+    const radius = 84 + fangsLvl * 10;
     const halfConeRad = Phaser.Math.DegToRad(56);
     const dmg = Math.round(
-      player.baseDamage * 1.05 * (1 + fangsLvl * 0.22) * player.damageMultiplier
+      player.baseDamage * 1.18 * (1 + fangsLvl * 0.18) * player.damageMultiplier
     );
 
     soundFX.play('claw', { pitchSemitones: Phaser.Math.Between(-2, 3) });
@@ -363,8 +383,13 @@ export class WeaponSystem {
 
     // Crisp crimson dual claw X-slash visual
     const gfx = this.scene.add.graphics().setDepth(14);
-    gfx.setPosition(px + Math.cos(aimAngle) * 34, py + Math.sin(aimAngle) * 34);
+    const visualScale = radius / 84;
+    gfx.setPosition(
+      px + Math.cos(aimAngle) * (34 * visualScale),
+      py + Math.sin(aimAngle) * (34 * visualScale)
+    );
     gfx.setRotation(aimAngle);
+    gfx.setScale(visualScale);
 
     gfx.lineStyle(5, 0xc91e3a, 0.7);
     gfx.lineBetween(-14, -22, 18, 22);
@@ -377,10 +402,12 @@ export class WeaponSystem {
     this.scene.tweens.add({
       targets: gfx,
       alpha: 0,
-      scale: 1.25,
+      scale: visualScale * 1.25,
       duration: 140,
       ease: 'Quad.easeOut',
-      onComplete: () => gfx.destroy(),
+      onComplete: () => {
+        if (gfx.scene) gfx.destroy();
+      },
     });
 
     const nearby = enemyPool.getEnemiesInRadius(px, py, radius + 16);
@@ -389,17 +416,17 @@ export class WeaponSystem {
       const diff = Math.abs(Phaser.Math.Angle.Wrap(toEnemy - aimAngle));
       if (diff <= halfConeRad + 0.16) {
         fx.onExplosionSparks(enemy.x, enemy.y, 0xe63946, 5);
-        fx.onDamageEnemy(enemy, dmg, toEnemy, 155, true);
+        fx.onDamageEnemy(enemy, dmg, toEnemy, 185, true);
       }
     }
   }
 
   public fireBloodDaggers(x: number, y: number, angle: number, player: Player): void {
     const fangsLvl = this.getClassUpgradeLevel('cls_vampire_fangs');
-    const count = fangsLvl >= 2 ? 3 : 2;
-    const spreadRad = 0.16;
+    const count = fangsLvl >= 3 ? 3 : 2;
+    const spreadRad = 0.24;
     const dmg = Math.round(
-      player.baseDamage * 0.85 * (1 + fangsLvl * 0.22) * player.damageMultiplier
+      player.baseDamage * 0.62 * (1 + fangsLvl * 0.18) * player.damageMultiplier
     );
     const startOffset = -((count - 1) * spreadRad) / 2;
 
@@ -421,7 +448,18 @@ export class WeaponSystem {
   }
 
   public getArcaneBoltProfile(player: Player): ArcaneBoltProfile {
-    const lvl = Math.max(1, this.spellLevels.arcane_bolt);
+    const lvl = this.spellLevels.arcane_bolt;
+    if (lvl === 0) {
+      return {
+        count: 1,
+        spreadRad: 0.14,
+        pierce: 0,
+        damage: Math.round(player.baseDamage * 0.85 * player.damageMultiplier),
+        cooldownMs: Math.max(95, Math.round(255 * 1.12 * player.cooldownMultiplier)),
+        speed: 540,
+      };
+    }
+
     const count = lvl >= 5 ? 3 : lvl >= 3 ? 2 : 1;
     const pierce = lvl >= 4 ? 2 : lvl >= 2 ? 1 : 0;
     const dmgScale = lvl >= 5 ? 1.48 : lvl >= 2 ? 1.25 : 1.0;
@@ -450,9 +488,9 @@ export class WeaponSystem {
   ): void {
     const resLvl = this.getClassUpgradeLevel('cls_mage_resonance');
     const upgraded = player.masteryBonuses.passiveUpgraded;
-    const radius = (upgraded ? 74 : 58) + resLvl * 24;
+    const radius = (upgraded ? 70 : 58) + resLvl * 16;
     const dmg = Math.round(
-      player.baseDamage * (upgraded ? 1.55 : 1.25) * (1 + resLvl * 0.35) * player.damageMultiplier
+      player.baseDamage * (upgraded ? 1.55 : 1.25) * (1 + resLvl * 0.25) * player.damageMultiplier
     );
 
     fx.onCameraTrauma(0.16);
@@ -470,7 +508,9 @@ export class WeaponSystem {
       alpha: 0,
       duration: 210,
       ease: 'Quad.easeOut',
-      onComplete: () => ring.destroy(),
+      onComplete: () => {
+        if (ring.scene) ring.destroy();
+      },
     });
 
     const targets = enemyPool.getEnemiesInRadius(x, y, radius);
@@ -482,12 +522,13 @@ export class WeaponSystem {
 
   /**
    * Knight passive: Cursed Armor erupts a ring of blood-iron thorns on taking damage.
+   * Returns the number of enemies slain by the burst.
    */
   public triggerKnightThornsBurst(
     player: Player,
     enemyPool: EnemyPool,
     fx: WeaponFxCallbacks
-  ): void {
+  ): number {
     const px = player.sprite.x;
     const py = player.sprite.y;
     const thornsLvl = this.getClassUpgradeLevel('cls_knight_thorns');
@@ -513,14 +554,22 @@ export class WeaponSystem {
       alpha: 0,
       duration: 240,
       ease: 'Quad.easeOut',
-      onComplete: () => ring.destroy(),
+      onComplete: () => {
+        if (ring.scene) ring.destroy();
+      },
     });
 
+    let killed = 0;
     const targets = enemyPool.getEnemiesInRadius(px, py, radius);
     for (const enemy of targets) {
+      const wasActive = enemy.active;
       const a = Math.atan2(enemy.y - py, enemy.x - px);
       fx.onDamageEnemy(enemy, dmg, a, 320, true);
+      if (wasActive && !enemy.active) {
+        killed++;
+      }
     }
+    return killed;
   }
 
   public performSwordSlash(
@@ -533,10 +582,15 @@ export class WeaponSystem {
     const py = player.sprite.y;
     const cleaveLvl = this.getClassUpgradeLevel('cls_knight_cleave');
     const isFrostStyle = Boolean(player.weaponStyle.bonuses?.frostSlash);
-    const radius = 88 + cleaveLvl * 16;
-    const halfConeRad = Phaser.Math.DegToRad(64);
+    const wideSlash = Boolean(player.weaponStyle.bonuses?.wideSlash);
+    const radius = 96 + cleaveLvl * 16 + (wideSlash ? 14 : 0);
+    const halfConeRad = Phaser.Math.DegToRad(wideSlash ? 76 : 64);
     const dmg = Math.round(
-      player.baseDamage * 1.3 * (1 + cleaveLvl * 0.25) * player.damageMultiplier
+      player.baseDamage *
+        1.5 *
+        (wideSlash ? 1.12 : 1) *
+        (1 + cleaveLvl * 0.25) *
+        player.damageMultiplier
     );
 
     soundFX.play('blade', { pitchSemitones: Phaser.Math.Between(-5, -1), volume: 1.25 });
@@ -560,7 +614,9 @@ export class WeaponSystem {
       scale: 1.14,
       duration: 165,
       ease: 'Quad.easeOut',
-      onComplete: () => slashGfx.destroy(),
+      onComplete: () => {
+        if (slashGfx.scene) slashGfx.destroy();
+      },
     });
 
     const nearby = enemyPool.getEnemiesInRadius(px, py, radius + 16);
@@ -568,11 +624,13 @@ export class WeaponSystem {
       const toEnemy = Math.atan2(enemy.y - py, enemy.x - px);
       const diff = Math.abs(Phaser.Math.Angle.Wrap(toEnemy - aimAngle));
       if (diff <= halfConeRad + 0.16) {
+        const wasAlreadySlowed = enemy.slowMs > 0;
         if (isFrostStyle) {
-          enemyPool.applySlow(enemy, 0.7, 1400);
+          enemyPool.applySlow(enemy, 0.7, 1600);
         }
+        const finalDmg = isFrostStyle && wasAlreadySlowed ? Math.round(dmg * 1.15) : dmg;
         fx.onExplosionSparks(enemy.x, enemy.y, isFrostStyle ? 0x7ae7ff : 0xff5c7a, 5);
-        fx.onDamageEnemy(enemy, dmg, toEnemy, 250, true);
+        fx.onDamageEnemy(enemy, finalDmg, toEnemy, 195, true);
       }
     }
   }
@@ -580,10 +638,12 @@ export class WeaponSystem {
   public explodeFireball(
     fb: PooledProjectile,
     enemyPool: EnemyPool,
-    fx: WeaponFxCallbacks
+    fx: WeaponFxCallbacks,
+    hazardZones?: HazardZoneSystem,
+    player?: Player
   ): void {
     const lvl = Math.max(1, this.spellLevels.fireball);
-    const radius = 64 + (lvl - 1) * 14;
+    const radius = 74 + (lvl - 1) * 11;
     const knockback = lvl >= 3 ? 260 : 190;
     const x = fb.x;
     const y = fb.y;
@@ -604,13 +664,22 @@ export class WeaponSystem {
       alpha: 0,
       duration: 240,
       ease: 'Quad.easeOut',
-      onComplete: () => ring.destroy(),
+      onComplete: () => {
+        if (ring.scene) ring.destroy();
+      },
     });
 
     const hitList = enemyPool.getEnemiesInRadius(x, y, radius);
     for (const enemy of hitList) {
       const angle = Math.atan2(enemy.y - y, enemy.x - x);
       fx.onDamageEnemy(enemy, fb.damage, angle, knockback, true);
+    }
+
+    if (hazardZones) {
+      const baseDmg = player ? player.baseDamage : this.cachedBaseDamage;
+      const dmgMult = player ? player.damageMultiplier : this.cachedDamageMult;
+      const igniteDmg = Math.max(1, Math.round(baseDmg * 1.15 * dmgMult));
+      hazardZones.ignitePoolsAt(x, y, radius, igniteDmg, enemyPool, fx);
     }
 
     this.fireballPool.release(fb);
@@ -625,6 +694,8 @@ export class WeaponSystem {
     fx: WeaponFxCallbacks
   ): void {
     this.elapsedMs += delta;
+    this.cachedBaseDamage = player.baseDamage;
+    this.cachedDamageMult = player.damageMultiplier;
     const px = player.sprite.x;
     const py = player.sprite.y;
 
@@ -715,20 +786,36 @@ export class WeaponSystem {
     this.bladeSprites.length = 0;
   }
 
+  public syncPlayerStats(player: Player): void {
+    this.recomputePlayerStats(player, null);
+  }
+
   private recomputePlayerStats(player: Player, justUpgraded: PassiveId | null): void {
     player.damageMultiplier = 1 + this.passiveLevels.might * 0.18;
-    player.cooldownMultiplier = player.baseCooldownMult * Math.pow(0.88, this.passiveLevels.haste);
-    player.moveSpeed = Math.round(player.baseMoveSpeed * (1 + this.passiveLevels.swiftness * 0.12));
-    player.critChance = player.baseCritChance + this.passiveLevels.crit_eye * 0.08;
-    player.critMultiplier = 1.75 + this.passiveLevels.crit_eye * 0.2;
-    player.magnetRadius = Math.round(player.baseMagnetRadius * (1 + this.passiveLevels.magnet * 0.45));
-    player.dashCooldownMs = Math.max(
-      420,
-      Math.round(player.baseDashCooldownMs * Math.pow(0.82, this.passiveLevels.quick_dash))
+    player.cooldownMultiplier =
+      player.baseCooldownMult / (1 + this.passiveLevels.haste * 0.13);
+    const stagSpeedMult = player.hasStagRelic ? 1.1 : 1;
+    player.moveSpeed = Math.round(
+      player.baseMoveSpeed * (1 + this.passiveLevels.swiftness * 0.14) * stagSpeedMult
     );
+    player.critChance =
+      player.baseCritChance +
+      this.passiveLevels.crit_eye * 0.08 +
+      (player.hasStagRelic ? 0.12 : 0);
+    player.critMultiplier =
+      1.75 + this.passiveLevels.crit_eye * 0.2 + (player.hasStagRelic ? 0.3 : 0);
+    player.magnetRadius = Math.round(
+      player.baseMagnetRadius * (1 + this.passiveLevels.magnet * 0.55)
+    );
+    player.dashCooldownMs = Math.max(
+      520,
+      Math.round(player.baseDashCooldownMs * Math.pow(0.86, this.passiveLevels.quick_dash))
+    );
+    player.postDashDamageBonus =
+      this.passiveLevels.quick_dash > 0 ? 0.12 * this.passiveLevels.quick_dash : 0;
 
     const thornsLvl = this.getClassUpgradeLevel('cls_knight_thorns');
-    player.damageReduction = Math.min(0.65, player.baseDamageReduction + thornsLvl * 0.08);
+    player.damageReduction = Math.min(0.55, player.baseDamageReduction + thornsLvl * 0.08);
 
     if (justUpgraded === 'vitality') {
       player.maxHp += 25;
@@ -737,8 +824,11 @@ export class WeaponSystem {
   }
 
   private castFireball(player: Player, fallbackAngle: number, enemyPool: EnemyPool): void {
+    this.cachedBaseDamage = player.baseDamage;
+    this.cachedDamageMult = player.damageMultiplier;
+
     const lvl = this.spellLevels.fireball;
-    const baseCd = lvl >= 3 ? 2150 : 2750;
+    const baseCd = lvl >= 3 ? 1950 : 2350;
     this.fireballCooldownMs = Math.max(650, Math.round(baseCd * player.cooldownMultiplier));
 
     const px = player.sprite.x;
@@ -746,7 +836,7 @@ export class WeaponSystem {
     const nearest = enemyPool.findNearestEnemy(px, py, 480);
     const angle = nearest ? Math.atan2(nearest.y - py, nearest.x - px) : fallbackAngle;
 
-    const dmgScale = [0, 1.85, 2.4, 2.55, 3.45, 3.65][lvl] ?? 2;
+    const dmgScale = [0, 2.2, 2.6, 2.85, 3.3, 3.0][lvl] ?? 2.2;
     const dmg = Math.round(player.baseDamage * dmgScale * player.damageMultiplier);
     const count = lvl >= 5 ? 2 : 1;
 
@@ -777,7 +867,7 @@ export class WeaponSystem {
     const bladeCount = Math.min(6, lvl + 1);
     const orbitRadius = lvl >= 4 ? 76 : 62;
     const angularSpeed = (lvl >= 2 ? 3.5 : 2.7) * (1 / Math.max(0.55, player.cooldownMultiplier));
-    const dmgScale = lvl >= 5 ? 1.45 : lvl >= 3 ? 1.15 : 0.9;
+    const dmgScale = lvl >= 5 ? 1.25 : lvl >= 3 ? 1.0 : 0.78;
     const bladeDamage = Math.round(player.baseDamage * dmgScale * player.damageMultiplier);
 
     this.orbitAngle += angularSpeed * (delta / 1000);
@@ -810,7 +900,7 @@ export class WeaponSystem {
         const thresh = (26 + extraR) * (26 + extraR);
         if (dx * dx + dy * dy <= Math.max(hitDistSq, thresh)) {
           const lastHit = this.bladeHitCooldowns.get(enemy) ?? -9999;
-          if (this.elapsedMs - lastHit >= 280) {
+          if (this.elapsedMs - lastHit >= 240) {
             this.bladeHitCooldowns.set(enemy, this.elapsedMs);
             const hitAngle = Math.atan2(enemy.y - py, enemy.x - px);
             soundFX.play('blade', { pitchSemitones: Phaser.Math.Between(-2, 3) });
@@ -929,14 +1019,14 @@ export class WeaponSystem {
     fx: WeaponFxCallbacks
   ): void {
     const lvl = this.spellLevels.frost_ring;
-    const baseCd = lvl >= 3 ? 3400 : 4100;
-    this.frostCooldownMs = Math.max(1200, Math.round(baseCd * player.cooldownMultiplier));
+    const baseCd = lvl >= 3 ? 2900 : 3400;
+    this.frostCooldownMs = Math.max(1500, Math.round(baseCd * player.cooldownMultiplier));
 
     const radius = [0, 118, 138, 148, 174, 200][lvl] ?? 120;
-    const dmgScale = [0, 1.1, 1.45, 1.55, 2.15, 2.4][lvl] ?? 1.1;
+    const dmgScale = [0, 1.45, 1.8, 2.05, 2.45, 2.7][lvl] ?? 1.45;
     const damage = Math.round(player.baseDamage * dmgScale * player.damageMultiplier);
     const slowFactor = lvl >= 5 ? 0.4 : 0.55;
-    const slowDurationMs = lvl >= 3 ? 3200 : 2400;
+    const slowDurationMs = lvl >= 3 ? 2200 : 1800;
 
     soundFX.play('frost');
     fx.onCameraTrauma(0.14);
@@ -953,7 +1043,9 @@ export class WeaponSystem {
       alpha: 0,
       duration: 320,
       ease: 'Quad.easeOut',
-      onComplete: () => ring.destroy(),
+      onComplete: () => {
+        if (ring.scene) ring.destroy();
+      },
     });
 
     const targets = enemyPool.getEnemiesInRadius(px, py, radius);

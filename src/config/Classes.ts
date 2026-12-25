@@ -37,6 +37,8 @@ export interface WeaponStyleDefinition {
     critChanceBonus?: number;
     frostSlash?: boolean;
     extraMinions?: number;
+    wideSlash?: boolean;
+    acidSlowBonus?: boolean;
   };
 }
 
@@ -79,7 +81,7 @@ export const HERO_CLASS_IDS: HeroClassId[] = [
 export const CLASS_MASTERY_MAX_LEVEL = 5;
 
 export function getClassMasteryXpRequired(level: number): number {
-  const table = [60, 120, 210, 340, 500];
+  const table = [180, 380, 700, 1150];
   return table[Math.max(0, Math.min(table.length - 1, level - 1))];
 }
 
@@ -104,19 +106,20 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
       {
         id: 'mage_staff_bolts',
         name: 'Посох Стрел',
-        description: 'Старт: Магическая стрела. Стабильный темп и частый резонанс.',
+        description: 'Старт: Магическая стрела. Стабильный темп, частый резонанс и +5% крита.',
         startingSpell: 'arcane_bolt',
         primaryAttack: 'arcane_bolt',
         unlockMasteryLevel: 1,
+        bonuses: { critChanceBonus: 0.05 },
       },
       {
         id: 'mage_staff_storm',
         name: 'Посох Грома',
-        description: 'Старт: Цепная молния + -15% к откату всех заклинаний.',
+        description: 'Старт: Цепная молния + -10% к откату всех заклинаний.',
         startingSpell: 'chain_lightning',
         primaryAttack: 'arcane_bolt',
         unlockMasteryLevel: 2,
-        bonuses: { cooldownMult: 0.85 },
+        bonuses: { cooldownMult: 0.90 },
       },
     ],
     baseStats: {
@@ -139,29 +142,30 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
     accentColor: 0xff5c7a,
     unlockRule: {
       type: 'level_or_gold',
-      metaLevel: 2,
-      goldCost: 80,
-      label: 'Ур. охотника 2 или 80g',
+      metaLevel: 3,
+      goldCost: 280,
+      label: 'Ур. охотника 3 или 280g',
     },
     passiveName: 'Проклятая броня',
     passiveDesc: '-20% входящего урона. При получении удара выпускает кольцо шипов.',
     passiveUpgradedDesc: 'Ур.3: -30% входящего урона и усиленный взрыв шипов.',
     ultimateName: 'Вихрь клинков',
     ultimateDesc: '1.5с круговой стальной бури вокруг героя (+25% скорость бега).',
-    ultimateCooldownMs: 10500,
+    ultimateCooldownMs: 9800,
     styles: [
       {
         id: 'knight_greatsword',
         name: 'Двуручный меч',
-        description: 'Старт: Орбитальные клинки + широкая рубящая дуга меча.',
+        description: 'Старт: Орбитальные клинки + широкая дуга меча (+14px и +12% урона).',
         startingSpell: 'orbital_blades',
         primaryAttack: 'sword_slash',
         unlockMasteryLevel: 1,
+        bonuses: { wideSlash: true },
       },
       {
         id: 'knight_frostblade',
         name: 'Морозный клинок',
-        description: 'Старт: Кольцо мороза + удары мечом замедляют врагов на 30%.',
+        description: 'Старт: Кольцо мороза + удары мечом замедляют врагов и наносят +15% урона по замедленным.',
         startingSpell: 'frost_ring',
         primaryAttack: 'sword_slash',
         unlockMasteryLevel: 2,
@@ -170,10 +174,10 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
     ],
     baseStats: {
       maxHp: 145,
-      moveSpeed: 188,
-      baseDamage: 20,
+      moveSpeed: 196,
+      baseDamage: 18,
       critChance: 0.18,
-      dashCooldownMs: 1420,
+      dashCooldownMs: 1280,
       damageReduction: 0.2,
     },
   },
@@ -187,7 +191,7 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
     idleTexture: 'ranger_0',
     walkAnimKey: 'ranger_walk',
     accentColor: 0x6bf28f,
-    unlockRule: { type: 'gold', goldCost: 60, label: 'Покупка за 60g' },
+    unlockRule: { type: 'gold', goldCost: 160, label: 'Покупка за 160g' },
     passiveName: 'Инстинкт хищника',
     passiveDesc: 'Криты дают +12% скорости бега и атаки на 2.2с (до 3 стаков).',
     passiveUpgradedDesc: 'Ур.3: +16% скорости бега и атаки за стак на 2.6с (до 3 стаков).',
@@ -207,11 +211,11 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
       {
         id: 'ranger_crossbow',
         name: 'Огненный арбалет',
-        description: 'Старт: Огненный шар + тяжёлые пробивающие болты (+25% урона).',
+        description: 'Старт: Огненный шар + тяжёлые пробивающие болты (+22% урона).',
         startingSpell: 'fireball',
         primaryAttack: 'arrow_shot',
         unlockMasteryLevel: 2,
-        bonuses: { damageMult: 1.25 },
+        bonuses: { damageMult: 1.22, cooldownMult: 1.12 },
       },
     ],
     baseStats: {
@@ -234,13 +238,13 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
     accentColor: 0xe63946,
     unlockRule: {
       type: 'kills_or_gold',
-      totalKills: 150,
-      goldCost: 140,
-      label: '150 убийств или 140g',
+      totalKills: 600,
+      goldCost: 420,
+      label: '600 убийств или 420g',
     },
     passiveName: 'Жажда крови',
-    passiveDesc: 'Отхил за каждые 4 убийства или 3 крита + до +45% урона при низком HP.',
-    passiveUpgradedDesc: 'Ур.3: Отхил чаще (3 убийства / 2 крита) и до +65% урона на низком HP.',
+    passiveDesc: 'Отхил за 4 убийства/крита + до +45% урона на низком HP и -15% урона при HP < 45%.',
+    passiveUpgradedDesc: 'Ур.3: Отхил за 3 убийства/крита, до +65% урона на низком HP и -15% урона при HP < 45%.',
     ultimateName: 'Кровавый рой',
     ultimateDesc: '1.6с неуязвимости в стае летучих мышей + вытягивание HP у врагов вокруг.',
     ultimateCooldownMs: 11000,
@@ -263,9 +267,9 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
       },
     ],
     baseStats: {
-      maxHp: 92,
+      maxHp: 104,
       moveSpeed: 214,
-      baseDamage: 17,
+      baseDamage: 16,
       critChance: 0.2,
       dashCooldownMs: 1200,
     },
@@ -282,16 +286,16 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
     accentColor: 0xc77dff,
     unlockRule: {
       type: 'boss_or_gold',
-      bossKills: 1,
-      goldCost: 180,
-      label: 'Убей босса или 180g',
+      bossKills: 3,
+      goldCost: 650,
+      label: 'Убей 3 боссов или 650g',
     },
     passiveName: 'Жатва душ',
-    passiveDesc: '24% шанс поднять скелета-миньона из убитого врага (лимит 6).',
-    passiveUpgradedDesc: 'Ур.3: 34% шанс призыва и лимит 8 скелетов-миньонов.',
+    passiveDesc: '24% шанс поднять скелета-миньона из убитого врага (лимит 5).',
+    passiveUpgradedDesc: 'Ур.3: 34% шанс призыва и лимит 7 скелетов-миньонов.',
     ultimateName: 'Зов легиона',
     ultimateDesc: 'Призывает 3 скелетов (или взрывает текущих в некро-AoE при лимите).',
-    ultimateCooldownMs: 11000,
+    ultimateCooldownMs: 10000,
     styles: [
       {
         id: 'necro_bone',
@@ -300,7 +304,7 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
         startingSpell: 'orbital_blades',
         primaryAttack: 'bone_bolt',
         unlockMasteryLevel: 1,
-        bonuses: { damageMult: 1.15 },
+        bonuses: { damageMult: 1.12 },
       },
       {
         id: 'necro_swarm',
@@ -313,11 +317,11 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
       },
     ],
     baseStats: {
-      maxHp: 96,
-      moveSpeed: 196,
+      maxHp: 104,
+      moveSpeed: 202,
       baseDamage: 14,
       critChance: 0.15,
-      dashCooldownMs: 1360,
+      dashCooldownMs: 1300,
     },
   },
 
@@ -332,13 +336,13 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
     accentColor: 0xa2ff54,
     unlockRule: {
       type: 'level_or_gold',
-      metaLevel: 4,
-      goldCost: 150,
-      label: 'Ур. охотника 4 или 150g',
+      metaLevel: 5,
+      goldCost: 520,
+      label: 'Ур. охотника 5 или 520g',
     },
     passiveName: 'Токсичная реакция',
-    passiveDesc: 'Враги в лужах замедляются и получают +25% урона от всех атак.',
-    passiveUpgradedDesc: 'Ур.3: +40% уязвимости в лужах и дольше время действия кислоты.',
+    passiveDesc: 'Враги в лужах замедляются и получают +15% урона от всех атак.',
+    passiveUpgradedDesc: 'Ур.3: +25% уязвимости в лужах и дольше время действия кислоты.',
     ultimateName: 'Залп чумных колб',
     ultimateDesc: 'Швыряет 5 склянок вокруг себя, создавая море токсичных луж.',
     ultimateCooldownMs: 9500,
@@ -346,19 +350,20 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDefinition> = {
       {
         id: 'alch_acid',
         name: 'Кислотные склянки',
-        description: 'Старт: Кольцо мороза + метание колб с кислотными лужами.',
+        description: 'Старт: Кольцо мороза + кислотные склянки (-10% КД и сильнее замедление луж).',
         startingSpell: 'frost_ring',
         primaryAttack: 'acid_flask',
         unlockMasteryLevel: 1,
+        bonuses: { cooldownMult: 0.90, acidSlowBonus: true },
       },
       {
         id: 'alch_pyro',
         name: 'Алхимический огонь',
-        description: 'Старт: Огненный шар + кислотные склянки (+15% урона).',
+        description: 'Старт: Огненный шар + кислотные склянки (+7% урона и поджог луж Огненным шаром).',
         startingSpell: 'fireball',
         primaryAttack: 'acid_flask',
         unlockMasteryLevel: 2,
-        bonuses: { damageMult: 1.15 },
+        bonuses: { damageMult: 1.07 },
       },
     ],
     baseStats: {

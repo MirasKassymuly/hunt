@@ -1,6 +1,10 @@
 import Phaser from 'phaser';
 import { ENEMY_REGISTRY, REGULAR_ENEMY_IDS, type EnemyId } from '../config/Enemies';
 
+export const ENABLED_BOSS_IDS: EnemyId[] = ['skeleton_hand', 'bell_warden', 'crimson_stag'];
+
+const INITIAL_BOSS_SCHEDULE_SEC: readonly number[] = [70, 160, 270];
+
 export interface SpawnInstruction {
   id: EnemyId;
   x: number;
@@ -11,21 +15,50 @@ export interface SpawnInstruction {
 
 /**
  * Endless escalating wave director.
- * - Unlocks enemies over time (Slime -> Bloodthirsty Rabbit -> Spitting Llama)
- * - Spawns elite boss (Giant Skeleton Hand) at 1:10 and every 90s thereafter
- * - Continuously scales pack size, spawn cadence, and HP for endless survival
+ * - Unlocks all 7 regular enemy archetypes over time with dynamic weights & maxConcurrent caps
+ * - Triggers memorable one-shot Signature Beats (90s toad surge, 180s golem+llama phalanx)
+ * - Cycles enabled bosses (deferred while an active boss is still alive) and eases mob pressure during boss fights
+ * - Reuses outBuffer & pre-allocated instruction slots for Zero-GC per-frame updates
  */
 export class WaveDirector {
   private elapsedSec = 0;
   private spawnTimerMs = 600;
-  private nextBossTimeSec = ENEMY_REGISTRY.skeleton_hand.unlockTimeSec;
+  private nextBossTimeSec = INITIAL_BOSS_SCHEDULE_SEC[0];
   private bossCountSpawned = 0;
+  private beat90Triggered = false;
+  private beat180Triggered = false;
 
   private readonly worldBounds: Phaser.Geom.Rectangle;
-  private readonly bossIntervalSec = 90;
+  private readonly bossIntervalSec = 95;
+
+  // Zero-GC reusable buffers
+  private readonly outBuffer: SpawnInstruction[] = [];
+  private readonly instructionPool: SpawnInstruction[] = [];
+  private readonly tempPoint = { x: 0, y: 0 };
+  private readonly pendingCounts: Record<EnemyId, number> = {
+    slime: 0,
+    rabbit: 0,
+    llama: 0,
+    bloat_toad: 0,
+    crypt_golem: 0,
+    veil_wraith: 0,
+    cult_goat: 0,
+    skeleton_hand: 0,
+    bell_warden: 0,
+    crimson_stag: 0,
+  };
 
   constructor(worldBounds: Phaser.Geom.Rectangle) {
     this.worldBounds = worldBounds;
+    for (let i = 0; i < 24; i++) {
+      this.instructionPool.push({
+        id: 'slime',
+        x: 0,
+        y: 0,
+        hpMultiplier: 1,
+        damageMultiplier: 1,
+      });
+    }
   }
 
   public get elapsedSeconds(): number {
@@ -36,77 +69,192 @@ export class WaveDirector {
     delta: number,
     camView: Phaser.Geom.Rectangle,
     activeEnemyCount: number,
-    maxActiveEnemies: number
+    maxActiveEnemies: number,
+    hasActiveBoss = false,
+    getCountById?: (id: EnemyId) => number
   ): SpawnInstruction[] {
     const dtSec = delta / 1000;
     this.elapsedSec += dtSec;
     this.spawnTimerMs -= delta;
 
-    const instructions: SpawnInstruction[] = [];
+    this.outBuffer.length = 0;
+    this.resetPendingCounts();
+
     const elapsedMin = this.elapsedSec / 60;
-    const hpMultiplier = 1 + elapsedMin * 0.32 + Math.pow(elapsedMin, 1.45) * 0.08;
+    const hpMultiplier = 1 + elapsedMin * 0.36 + Math.pow(elapsedMin, 1.38) * 0.07;
     const damageMultiplier = 1 + elapsedMin * 0.14;
 
-    // Boss schedule check (Giant Skeleton Hand first at 1:10, then every 90s)
-    if (this.elapsedSec >= this.nextBossTimeSec) {
+    // Boss schedule check: deferred while an existing boss is alive
+    // First 3 bosses: 70s (skeleton_hand), 160s (bell_warden), 270s (crimson_stag)
+    // Endless loop every 95s thereafter with HP (1 + loopIdx * 0.85) & damage (1 + loopIdx * 0.16) scaling
+    if (!hasActiveBoss && this.elapsedSec >= this.nextBossTimeSec && ENABLED_BOSS_IDS.length > 0) {
+      const bossIdx = this.bossCountSpawned;
+      const bossId = ENABLED_BOSS_IDS[bossIdx % ENABLED_BOSS_IDS.length];
+      const loopIdx = Math.floor(bossIdx / ENABLED_BOSS_IDS.length);
       this.bossCountSpawned++;
-      this.nextBossTimeSec += this.bossIntervalSec;
+
+      if (this.bossCountSpawned < INITIAL_BOSS_SCHEDULE_SEC.length) {
+        this.nextBossTimeSec = INITIAL_BOSS_SCHEDULE_SEC[this.bossCountSpawned];
+      } else {
+        this.nextBossTimeSec = this.elapsedSec + this.bossIntervalSec;
+      }
+
       const pos = this.pickOffscreenPoint(camView, 90);
-      instructions.push({
-        id: 'skeleton_hand',
-        x: pos.x,
-        y: pos.y,
-        hpMultiplier: 1 + (this.bossCountSpawned - 1) * 0.65,
-        damageMultiplier: 1 + (this.bossCountSpawned - 1) * 0.25,
-      });
+      this.pushInstruction(
+        bossId,
+        pos.x,
+        pos.y,
+        1 + loopIdx * 0.85,
+        1 + loopIdx * 0.16
+      );
     }
 
-    if (this.spawnTimerMs <= 0 && activeEnemyCount < maxActiveEnemies) {
-      // Cadence gets tighter over time: 1.45s -> 0.42s
-      const intervalMs = Math.max(420, 1450 - elapsedMin * 180);
-      this.spawnTimerMs = intervalMs;
-
-      // Pack size grows smoothly: 1..2 early -> up to 6 late
-      const basePack = 1 + Math.floor(elapsedMin * 0.85);
-      const packSize = Math.min(
-        6,
-        Phaser.Math.Between(basePack, basePack + 1),
-        maxActiveEnemies - activeEnemyCount
-      );
-
-      for (let i = 0; i < packSize; i++) {
-        const enemyId = this.pickWeightedEnemy();
-        const pos = this.pickOffscreenPoint(camView, 64);
-        instructions.push({
-          id: enemyId,
-          x: pos.x,
-          y: pos.y,
-          hpMultiplier,
-          damageMultiplier,
-        });
+    // Signature Beat #1 (90s): Bloat Toad unlock surge (3x bloat_toad)
+    if (!this.beat90Triggered && this.elapsedSec >= 90) {
+      this.beat90Triggered = true;
+      for (let i = 0; i < 3; i++) {
+        if (activeEnemyCount + this.outBuffer.length >= maxActiveEnemies) break;
+        const pos = this.pickOffscreenPoint(camView, 72);
+        this.pushInstruction('bloat_toad', pos.x, pos.y, hpMultiplier, damageMultiplier);
       }
     }
 
-    return instructions;
+    // Signature Beat #2 (180s): Phalanx formation (2x crypt_golem + 3x llama)
+    if (!this.beat180Triggered && this.elapsedSec >= 180) {
+      this.beat180Triggered = true;
+      const anchor = this.pickOffscreenPoint(camView, 76);
+      const anchorX = anchor.x;
+      const anchorY = anchor.y;
+      const minX = this.worldBounds.x + 40;
+      const maxX = this.worldBounds.right - 40;
+      const minY = this.worldBounds.y + 40;
+      const maxY = this.worldBounds.bottom - 40;
+
+      for (let i = 0; i < 2; i++) {
+        if (activeEnemyCount + this.outBuffer.length >= maxActiveEnemies) break;
+        const gx = Phaser.Math.Clamp(anchorX + (i === 0 ? -36 : 36), minX, maxX);
+        const gy = Phaser.Math.Clamp(anchorY + Phaser.Math.FloatBetween(-18, 18), minY, maxY);
+        this.pushInstruction('crypt_golem', gx, gy, hpMultiplier, damageMultiplier);
+      }
+      for (let i = 0; i < 3; i++) {
+        if (activeEnemyCount + this.outBuffer.length >= maxActiveEnemies) break;
+        const lx = Phaser.Math.Clamp(anchorX + (i - 1) * 44, minX, maxX);
+        const ly = Phaser.Math.Clamp(anchorY + Phaser.Math.FloatBetween(-48, 48), minY, maxY);
+        this.pushInstruction('llama', lx, ly, hpMultiplier, damageMultiplier);
+      }
+    }
+
+    const remainingCapacity = maxActiveEnemies - (activeEnemyCount + this.outBuffer.length);
+    if (this.spawnTimerMs <= 0 && remainingCapacity > 0) {
+      // Smooth hyperbolic cadence: 1.15s -> 0.52s; eased by x1.45 during boss fights
+      const baseIntervalMs = Math.max(520, Math.round(1150 / (1 + elapsedMin * 0.16)));
+      this.spawnTimerMs = hasActiveBoss ? Math.round(baseIntervalMs * 1.45) : baseIntervalMs;
+
+      // Pack size grows smoothly: 1..2 early -> up to 7 late (capped at 3 during boss fights)
+      const basePack = 1 + Math.floor(elapsedMin * 0.55);
+      const maxPackCap = hasActiveBoss ? 3 : 7;
+      const packSize = Math.min(
+        maxPackCap,
+        Phaser.Math.Between(basePack, basePack + 1),
+        remainingCapacity
+      );
+
+      for (let i = 0; i < packSize; i++) {
+        const enemyId = this.pickWeightedEnemy(getCountById);
+        const pos = this.pickOffscreenPoint(camView, 64);
+        this.pushInstruction(enemyId, pos.x, pos.y, hpMultiplier, damageMultiplier);
+      }
+    }
+
+    return this.outBuffer;
   }
 
-  private pickWeightedEnemy(): EnemyId {
-    const unlocked = REGULAR_ENEMY_IDS.filter(
-      (id) => this.elapsedSec >= ENEMY_REGISTRY[id].unlockTimeSec
-    );
-    if (unlocked.length === 0) return 'slime';
-
-    let totalWeight = 0;
-    for (const id of unlocked) {
-      totalWeight += ENEMY_REGISTRY[id].spawnWeight;
+  private resetPendingCounts(): void {
+    for (let i = 0; i < REGULAR_ENEMY_IDS.length; i++) {
+      this.pendingCounts[REGULAR_ENEMY_IDS[i]] = 0;
     }
+  }
+
+  private pushInstruction(
+    id: EnemyId,
+    x: number,
+    y: number,
+    hpMultiplier: number,
+    damageMultiplier: number
+  ): void {
+    const idx = this.outBuffer.length;
+    let slot = this.instructionPool[idx];
+    if (!slot) {
+      slot = { id, x, y, hpMultiplier, damageMultiplier };
+      this.instructionPool[idx] = slot;
+    } else {
+      slot.id = id;
+      slot.x = x;
+      slot.y = y;
+      slot.hpMultiplier = hpMultiplier;
+      slot.damageMultiplier = damageMultiplier;
+    }
+    this.outBuffer.push(slot);
+    this.pendingCounts[id]++;
+  }
+
+  private isEligibleRegular(id: EnemyId, getCountById?: (id: EnemyId) => number): boolean {
+    const def = ENEMY_REGISTRY[id];
+    if (this.elapsedSec < def.unlockTimeSec) return false;
+    if (def.maxConcurrent !== undefined && getCountById) {
+      const current = getCountById(id) + this.pendingCounts[id];
+      if (current >= def.maxConcurrent) return false;
+    }
+    return true;
+  }
+
+  private pickWeightedEnemy(getCountById?: (id: EnemyId) => number): EnemyId {
+    const elapsedMin = this.elapsedSec / 60;
+    let totalWeight = 0;
+    let fallbackId: EnemyId = 'slime';
+    let foundAny = false;
+
+    for (let i = 0; i < REGULAR_ENEMY_IDS.length; i++) {
+      const id = REGULAR_ENEMY_IDS[i];
+      if (!this.isEligibleRegular(id, getCountById)) continue;
+      if (!foundAny) {
+        fallbackId = id;
+        foundAny = true;
+      }
+      totalWeight += this.getDynamicWeight(id, elapsedMin);
+    }
+
+    if (!foundAny || totalWeight <= 0) return 'slime';
 
     let roll = Math.random() * totalWeight;
-    for (const id of unlocked) {
-      roll -= ENEMY_REGISTRY[id].spawnWeight;
+    for (let i = 0; i < REGULAR_ENEMY_IDS.length; i++) {
+      const id = REGULAR_ENEMY_IDS[i];
+      if (!this.isEligibleRegular(id, getCountById)) continue;
+      roll -= this.getDynamicWeight(id, elapsedMin);
       if (roll <= 0) return id;
     }
-    return unlocked[0];
+    return fallbackId;
+  }
+
+  private getDynamicWeight(id: EnemyId, elapsedMin: number): number {
+    switch (id) {
+      case 'slime':
+        return Math.max(3, 10 - elapsedMin * 1.15);
+      case 'rabbit':
+        return Math.min(10, 6 + elapsedMin * 0.45);
+      case 'llama':
+        return Math.min(7.5, 4 + Math.max(0, elapsedMin - 0.63) * 0.4);
+      case 'bloat_toad':
+        return Math.min(8.5, 6 + Math.max(0, elapsedMin - 1.5) * 0.45);
+      case 'crypt_golem':
+        return Math.min(6.5, 4 + Math.max(0, elapsedMin - 2.17) * 0.35);
+      case 'veil_wraith':
+        return Math.min(8, 5 + Math.max(0, elapsedMin - 3.33) * 0.5);
+      case 'cult_goat':
+        return Math.min(5, 3 + Math.max(0, elapsedMin - 4.5) * 0.3);
+      default:
+        return ENEMY_REGISTRY[id].spawnWeight;
+    }
   }
 
   private pickOffscreenPoint(
@@ -139,15 +287,16 @@ export class WaveDirector {
       }
 
       if (x >= minX && x <= maxX && y >= minY && y <= maxY) {
-        return { x, y };
+        this.tempPoint.x = x;
+        this.tempPoint.y = y;
+        return this.tempPoint;
       }
     }
 
     // Fallback when player is hugged against an arena corner
     const angle = Phaser.Math.FloatBetween(0, Math.PI * 2);
-    return {
-      x: Phaser.Math.Clamp(camView.centerX + Math.cos(angle) * 420, minX, maxX),
-      y: Phaser.Math.Clamp(camView.centerY + Math.sin(angle) * 320, minY, maxY),
-    };
+    this.tempPoint.x = Phaser.Math.Clamp(camView.centerX + Math.cos(angle) * 420, minX, maxX);
+    this.tempPoint.y = Phaser.Math.Clamp(camView.centerY + Math.sin(angle) * 320, minY, maxY);
+    return this.tempPoint;
   }
 }

@@ -201,8 +201,8 @@ const BASE_UPGRADES: Record<SpellId | PassiveId | 'fallback_boon', UpgradeDefini
     name: 'Сапоги ветра',
     iconKey: 'icon_swiftness',
     accentColor: 0x6bf28f,
-    maxLevel: 5,
-    getDescription: () => '+12% к скорости передвижения',
+    maxLevel: 3,
+    getDescription: () => '+14% к скорости передвижения',
   },
 
   vitality: {
@@ -231,8 +231,8 @@ const BASE_UPGRADES: Record<SpellId | PassiveId | 'fallback_boon', UpgradeDefini
     name: 'Рунический магнит',
     iconKey: 'icon_magnet',
     accentColor: 0x4cc9f0,
-    maxLevel: 5,
-    getDescription: () => '+45% к радиусу притягивания опыта и золота',
+    maxLevel: 3,
+    getDescription: () => '+55% к радиусу притягивания опыта и золота',
   },
 
   quick_dash: {
@@ -241,8 +241,8 @@ const BASE_UPGRADES: Record<SpellId | PassiveId | 'fallback_boon', UpgradeDefini
     name: 'Призрачный шаг',
     iconKey: 'icon_quick_dash',
     accentColor: 0xb185ff,
-    maxLevel: 5,
-    getDescription: () => '-18% к перезарядке рывка (Space)',
+    maxLevel: 3,
+    getDescription: () => '-14% к откату рывка и +12% урона на 1.5с после рывка',
   },
 
   fallback_boon: {
@@ -315,15 +315,37 @@ export function rollUpgradeChoices(
     }
   }
 
-  // Fisher-Yates shuffle
-  for (let i = candidates.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = candidates[i];
-    candidates[i] = candidates[j];
-    candidates[j] = tmp;
-  }
+  // Weighted selection without replacement
+  const pool = candidates.map((choice) => {
+    const boosted =
+      choice.def.kind === 'class' ||
+      (choice.def.kind === 'spell' && choice.currentLevel > 0);
+    return {
+      choice,
+      weight: boosted ? 1.6 : 1.0,
+    };
+  });
 
-  const picked = candidates.slice(0, count);
+  const picked: UpgradeChoice[] = [];
+  while (picked.length < count && pool.length > 0) {
+    let totalWeight = 0;
+    for (const entry of pool) {
+      totalWeight += entry.weight;
+    }
+
+    let roll = Math.random() * totalWeight;
+    let selectedIndex = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) {
+      roll -= pool[i].weight;
+      if (roll <= 0) {
+        selectedIndex = i;
+        break;
+      }
+    }
+
+    picked.push(pool[selectedIndex].choice);
+    pool.splice(selectedIndex, 1);
+  }
 
   while (picked.length < count) {
     picked.push({

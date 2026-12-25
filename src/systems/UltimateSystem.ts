@@ -3,6 +3,7 @@ import { soundFX } from '../assets/SoundFX';
 import type { Player } from '../entities/Player';
 import type { EnemyPool } from './EnemyPool';
 import type { MinionSystem } from './MinionSystem';
+import type { PooledProjectile, ProjectilePool } from './ProjectilePool';
 import type { WeaponFxCallbacks, WeaponSystem } from './WeaponSystem';
 
 export interface UltimateHudSnapshot {
@@ -15,7 +16,8 @@ export interface UltimateHudSnapshot {
 /**
  * Class Active Ultimate system (triggered by [E] or Right-Click).
  * Supports: Mage (Arcane Nova), Knight (Blade Whirlwind),
- * Ranger (Fan Barrage), Vampire (Blood Swarm).
+ * Ranger (Fan Barrage), Vampire (Blood Swarm),
+ * Necromancer (Call of the Legion), Alchemist (Plague Flask Barrage).
  */
 export class UltimateSystem {
   private readonly scene: Phaser.Scene;
@@ -40,6 +42,16 @@ export class UltimateSystem {
         .setDepth(14)
         .setVisible(false);
       this.batSprites.push(bat);
+    }
+  }
+
+  public resetCooldown(): void {
+    this.cooldownRemainingMs = 0;
+  }
+
+  public reduceCooldown(ms: number): void {
+    if (this.activeTimerMs <= 0 && this.cooldownRemainingMs > 0) {
+      this.cooldownRemainingMs = Math.max(0, this.cooldownRemainingMs - ms);
     }
   }
 
@@ -73,8 +85,8 @@ export class UltimateSystem {
     if (classId === 'mage') {
       const novaLvl = weaponSystem.getClassUpgradeLevel('cls_mage_nova');
       const cd = Math.max(
-        2800,
-        Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.82, novaLvl))
+        3600,
+        Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.85, novaLvl))
       );
       this.lastCooldownDurationMs = cd;
       this.cooldownRemainingMs = cd;
@@ -85,14 +97,16 @@ export class UltimateSystem {
     if (classId === 'knight') {
       const whirlLvl = weaponSystem.getClassUpgradeLevel('cls_knight_whirlwind');
       const cd = Math.max(
-        3200,
-        Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.82, whirlLvl))
+        4200,
+        Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.88, whirlLvl))
       );
       this.lastCooldownDurationMs = cd;
       this.cooldownRemainingMs = cd;
-      this.activeTimerMs = 1500 + whirlLvl * 350;
+      this.activeTimerMs = 1500 + whirlLvl * 250;
       this.tickTimerMs = 0;
       player.speedBuffMult = 1.25;
+      player.ultBlocksPrimary = true;
+      player.ultBonusDr = 0.2;
       soundFX.play('whirlwind', { volume: 1.15 });
       fx.onCameraTrauma(0.22);
       return true;
@@ -101,8 +115,8 @@ export class UltimateSystem {
     if (classId === 'ranger') {
       const barrageLvl = weaponSystem.getClassUpgradeLevel('cls_ranger_barrage');
       const cd = Math.max(
-        2500,
-        Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.82, barrageLvl))
+        3400,
+        Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.86, barrageLvl))
       );
       this.lastCooldownDurationMs = cd;
       this.cooldownRemainingMs = cd;
@@ -113,14 +127,15 @@ export class UltimateSystem {
     if (classId === 'vampire') {
       const swarmLvl = weaponSystem.getClassUpgradeLevel('cls_vampire_swarm');
       const cd = Math.max(
-        3500,
+        5200,
         Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.82, swarmLvl))
       );
       this.lastCooldownDurationMs = cd;
       this.cooldownRemainingMs = cd;
-      this.activeTimerMs = 1600 + swarmLvl * 400;
+      this.activeTimerMs = 1600 + swarmLvl * 250;
       this.tickTimerMs = 0;
       player.ultInvulnerable = true;
+      player.ultBlocksPrimary = true;
       player.speedBuffMult = 1.35;
       player.sprite.setAlpha(0.32);
       soundFX.play('swarm', { volume: 1.15 });
@@ -144,7 +159,7 @@ export class UltimateSystem {
     if (classId === 'alchemist') {
       const barLvl = weaponSystem.getClassUpgradeLevel('cls_alch_barrage');
       const cd = Math.max(
-        3000,
+        3500,
         Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.82, barLvl))
       );
       this.lastCooldownDurationMs = cd;
@@ -161,16 +176,14 @@ export class UltimateSystem {
     player: Player,
     weaponSystem: WeaponSystem,
     enemyPool: EnemyPool,
-    fx: WeaponFxCallbacks
+    fx: WeaponFxCallbacks,
+    enemySpitPool?: ProjectilePool
   ): void {
-    if (this.cooldownRemainingMs > 0) {
-      this.cooldownRemainingMs = Math.max(0, this.cooldownRemainingMs - delta);
-    }
-
+    // Cooldown only ticks down AFTER sustained ultimates finish
     if (this.activeTimerMs > 0) {
       this.activeTimerMs = Math.max(0, this.activeTimerMs - delta);
       if (player.heroClass.id === 'knight') {
-        this.updateKnightWhirlwind(delta, player, enemyPool, fx);
+        this.updateKnightWhirlwind(delta, player, weaponSystem, enemyPool, fx, enemySpitPool);
       } else if (player.heroClass.id === 'vampire') {
         this.updateVampireSwarm(delta, player, weaponSystem, enemyPool, fx);
       }
@@ -178,6 +191,8 @@ export class UltimateSystem {
       if (this.activeTimerMs === 0) {
         player.speedBuffMult = 1;
         player.ultInvulnerable = false;
+        player.ultBlocksPrimary = false;
+        player.ultBonusDr = 0;
         if (!player.isDead) {
           player.sprite.setAlpha(1);
         }
@@ -186,6 +201,8 @@ export class UltimateSystem {
           bat.setVisible(false);
         }
       }
+    } else if (this.cooldownRemainingMs > 0) {
+      this.cooldownRemainingMs = Math.max(0, this.cooldownRemainingMs - delta);
     }
   }
 
@@ -207,10 +224,14 @@ export class UltimateSystem {
   ): void {
     const px = player.sprite.x;
     const py = player.sprite.y;
-    const radius = 180 + novaLvl * 22;
+    const radius = 180 + novaLvl * 16;
     const dmg = Math.round(
-      player.baseDamage * 4.2 * (1 + novaLvl * 0.35) * player.damageMultiplier
+      player.baseDamage * 4.2 * (1 + novaLvl * 0.25) * player.damageMultiplier
     );
+
+    // Prime the Mage's next primary shot to immediately trigger Arcane Resonance
+    const cadence = player.masteryBonuses.passiveUpgraded ? 4 : 5;
+    player.primaryShotCount = cadence - 1;
 
     soundFX.play('nova');
     fx.onCameraTrauma(0.55);
@@ -234,7 +255,9 @@ export class UltimateSystem {
       alpha: 0,
       duration: 340,
       ease: 'Cubic.easeOut',
-      onComplete: () => outer.destroy(),
+      onComplete: () => {
+        if (outer.scene) outer.destroy();
+      },
     });
     this.scene.tweens.add({
       targets: inner,
@@ -242,7 +265,9 @@ export class UltimateSystem {
       alpha: 0,
       duration: 270,
       ease: 'Quad.easeOut',
-      onComplete: () => inner.destroy(),
+      onComplete: () => {
+        if (inner.scene) inner.destroy();
+      },
     });
 
     const targets = enemyPool.getEnemiesInRadius(px, py, radius);
@@ -260,7 +285,7 @@ export class UltimateSystem {
     weaponSystem: WeaponSystem,
     fx: WeaponFxCallbacks
   ): void {
-    const count = 9 + barrageLvl * 3;
+    const count = 9 + barrageLvl * 2;
     const spreadRad = Phaser.Math.DegToRad(74) / Math.max(1, count - 1);
 
     soundFX.play('bow', { pitchSemitones: 4, volume: 1.25 });
@@ -291,11 +316,11 @@ export class UltimateSystem {
     const py = player.sprite.y;
     const maxCap = weaponSystem.getNecroMaxMinions(player);
 
-    // If army is already at cap, detonate all skeletons in a necrotic blast & raise 2 fresh ones!
-    if (minionSystem.activeCount >= maxCap && minionSystem.activeCount > 0) {
-      minionSystem.detonateAll(player, enemyPool, fx, 1 + legLvl * 0.4);
+    // Soft threshold: detonate skeletons when near/at cap and raise 2 fresh replacements
+    if (minionSystem.activeCount >= Math.max(4, maxCap - 1)) {
+      minionSystem.detonateAll(player, enemyPool, fx, 1 + legLvl * 0.3);
       for (let i = 0; i < 2; i++) {
-        const a = (i * Math.PI) + Math.random() * 0.6;
+        const a = i * Math.PI + Math.random() * 0.6;
         minionSystem.spawnMinion(px + Math.cos(a) * 44, py + Math.sin(a) * 44, maxCap, 22000, false);
       }
       return;
@@ -323,27 +348,41 @@ export class UltimateSystem {
   ): void {
     const px = player.sprite.x;
     const py = player.sprite.y;
-    const count = 5 + barLvl * 2;
+    const count = 5 + barLvl;
 
     soundFX.play('flask', { pitchSemitones: 3, volume: 1.1 });
     fx.onCameraTrauma(0.26);
     fx.onExplosionSparks(px, py, 0xa2ff54, 16);
 
-    for (let i = 0; i < count; i++) {
-      const a = aimAngle + (i * Math.PI * 2) / count;
-      weaponSystem.throwAcidFlask(px, py, a, player, 310, 480);
+    // Split flasks into a forward cluster (155px) + close defensive ring (85px) to avoid a dead donut
+    const innerCount = Math.max(2, Math.floor(count * 0.4));
+    const outerCount = count - innerCount;
+
+    const outerSpreadTotal = Phaser.Math.DegToRad(90);
+    for (let i = 0; i < outerCount; i++) {
+      const frac = outerCount === 1 ? 0 : i / (outerCount - 1) - 0.5;
+      const a = aimAngle + frac * outerSpreadTotal;
+      weaponSystem.throwAcidFlask(px, py, a, player, 155, 380);
+    }
+
+    for (let i = 0; i < innerCount; i++) {
+      const a = aimAngle + (i * Math.PI * 2) / innerCount;
+      weaponSystem.throwAcidFlask(px, py, a, player, 85, 320);
     }
   }
 
   private updateKnightWhirlwind(
     delta: number,
     player: Player,
+    weaponSystem: WeaponSystem,
     enemyPool: EnemyPool,
-    fx: WeaponFxCallbacks
+    fx: WeaponFxCallbacks,
+    enemySpitPool?: ProjectilePool
   ): void {
     const px = player.sprite.x;
     const py = player.sprite.y;
-    const radius = 102;
+    const whirlLvl = weaponSystem.getClassUpgradeLevel('cls_knight_whirlwind');
+    const radius = 108 + whirlLvl * 14;
 
     this.spinAngle += (delta / 1000) * 16;
     this.vortexGfx.clear();
@@ -362,11 +401,34 @@ export class UltimateSystem {
       this.vortexGfx.strokePath();
     }
 
+    // Slice enemy projectiles entering the whirlwind
+    if (enemySpitPool) {
+      const deflectRadiusSq = (radius + 14) * (radius + 14);
+      const spits = enemySpitPool.group.getChildren() as PooledProjectile[];
+      let slicedAny = false;
+      for (let i = spits.length - 1; i >= 0; i--) {
+        const spit = spits[i];
+        if (!spit.active) continue;
+        const dx = spit.x - px;
+        const dy = spit.y - py;
+        if (dx * dx + dy * dy <= deflectRadiusSq) {
+          const sx = spit.x;
+          const sy = spit.y;
+          enemySpitPool.release(spit);
+          fx.onExplosionSparks(sx, sy, 0xf2f6ff, 5);
+          slicedAny = true;
+        }
+      }
+      if (slicedAny) {
+        soundFX.play('blade', { pitchSemitones: Phaser.Math.Between(3, 6), volume: 0.7 });
+      }
+    }
+
     this.tickTimerMs -= delta;
     if (this.tickTimerMs <= 0) {
       this.tickTimerMs = 155;
       soundFX.play('whirlwind', { pitchSemitones: Phaser.Math.Between(-2, 3), volume: 0.7 });
-      const tickDmg = Math.round(player.baseDamage * 1.15 * player.damageMultiplier);
+      const tickDmg = Math.round(player.baseDamage * 1.25 * player.damageMultiplier);
       const targets = enemyPool.getEnemiesInRadius(px, py, radius + 12);
       for (const enemy of targets) {
         const angle = Math.atan2(enemy.y - py, enemy.x - px);
@@ -408,12 +470,12 @@ export class UltimateSystem {
     this.tickTimerMs -= delta;
     if (this.tickTimerMs <= 0) {
       this.tickTimerMs = 185;
-      const tickDmg = Math.round(player.baseDamage * 0.95 * player.damageMultiplier);
+      const tickDmg = Math.round(player.baseDamage * 0.85 * player.damageMultiplier);
       const targets = enemyPool.getEnemiesInRadius(px, py, drainRadius);
 
       if (targets.length > 0) {
         const fangsLvl = weaponSystem.getClassUpgradeLevel('cls_vampire_fangs');
-        const healAmt = 2 + fangsLvl;
+        const healAmt = 2 + Math.floor(fangsLvl * 0.7);
         const healed = player.heal(healAmt);
         if (healed > 0) {
           fx.onPlayerHeal?.(healed);
@@ -422,7 +484,7 @@ export class UltimateSystem {
         for (const enemy of targets) {
           const angle = Math.atan2(enemy.y - py, enemy.x - px);
           fx.onExplosionSparks(enemy.x, enemy.y, 0xe63946, 4);
-          fx.onDamageEnemy(enemy, tickDmg, angle, 90, true);
+          fx.onDamageEnemy(enemy, tickDmg, angle, 90, false);
         }
       }
     }

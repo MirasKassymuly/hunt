@@ -254,17 +254,17 @@ class MetaProgressionManager {
   public getComputedBonuses(): ComputedMetaBonuses {
     const u = this.data.upgrades;
     const lvl = this.data.metaLevel;
-    const extraLevels = Math.max(0, lvl - 3);
+    const extraLevels = Math.min(12, Math.max(0, lvl - 3));
     const levelDmgBonus = lvl >= 2 ? 0.05 : 0;
 
     return {
-      bonusHp: u.meta_vitality * 15 + extraLevels * 3,
-      damageMult: 1 + u.meta_might * 0.1 + levelDmgBonus,
+      bonusHp: u.meta_vitality * 12 + extraLevels * 3,
+      damageMult: 1 + u.meta_might * 0.07 + levelDmgBonus,
       speedMult: 1 + u.meta_swiftness * 0.06,
-      goldMult: 1 + u.meta_greed * 0.2 + extraLevels * 0.02,
+      goldMult: 1 + u.meta_greed * 0.12 + extraLevels * 0.02,
       metaXpMult: 1 + u.meta_wisdom * 0.15,
       magnetMult: 1 + u.meta_magnet * 0.2,
-      dashCooldownMult: Math.pow(0.92, u.meta_dash),
+      dashCooldownMult: Math.pow(0.93, u.meta_dash),
     };
   }
 
@@ -277,12 +277,17 @@ class MetaProgressionManager {
       HERO_CLASS_IDS.filter((id) => this.isClassUnlocked(id))
     );
 
-    const rawBounty = Math.floor(run.elapsedSec / 12) + Math.floor(run.kills / 5) + run.bossKills * 15;
+    const rawBounty =
+      Math.floor(run.elapsedSec / 18) + Math.floor(run.kills / 10) + run.bossKills * 15;
     const goldBonus = Math.round(rawBounty * bonuses.goldMult);
     const totalGoldEarned = Math.max(1, run.goldCollected + goldBonus);
 
     const rawMetaXp =
-      15 + run.kills * 3 + Math.floor(run.elapsedSec * 1.45) + (run.level - 1) * 18 + run.bossKills * 40;
+      15 +
+      Math.floor(run.kills * 0.35) +
+      Math.floor(run.elapsedSec * 0.45) +
+      (run.level - 1) * 6 +
+      run.bossKills * 35;
     const metaXpEarned = Math.round(rawMetaXp * bonuses.metaXpMult);
 
     // Update account gold, meta-XP & stats
@@ -320,7 +325,7 @@ class MetaProgressionManager {
     const mastery = this.data.classMastery[run.classId] ?? { level: 1, xp: 0 };
     this.data.classMastery[run.classId] = mastery;
     const prevClassLevel = mastery.level;
-    const classXpEarned = Math.max(10, Math.round(metaXpEarned * 0.85));
+    const classXpEarned = Math.max(10, Math.round(metaXpEarned * 0.75));
 
     if (mastery.level < CLASS_MASTERY_MAX_LEVEL) {
       mastery.xp += classXpEarned;

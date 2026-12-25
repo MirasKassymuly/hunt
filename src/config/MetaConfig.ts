@@ -30,18 +30,18 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDefinition> = {
   meta_vitality: {
     id: 'meta_vitality',
     name: 'Кровь титана',
-    description: '+15 к макс. HP за ранг',
+    description: '+12 к макс. HP за ранг',
     iconKey: 'icon_vitality',
     maxRank: 5,
-    costs: [20, 45, 80, 130, 200],
+    costs: [45, 100, 180, 290, 440],
   },
   meta_might: {
     id: 'meta_might',
     name: 'Древняя мощь',
-    description: '+10% к базовому урону за ранг',
+    description: '+7% к базовому урону за ранг',
     iconKey: 'icon_might',
     maxRank: 5,
-    costs: [25, 55, 95, 150, 230],
+    costs: [55, 120, 210, 330, 500],
   },
   meta_swiftness: {
     id: 'meta_swiftness',
@@ -49,15 +49,15 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDefinition> = {
     description: '+6% к скорости бега за ранг',
     iconKey: 'icon_swiftness',
     maxRank: 5,
-    costs: [20, 45, 80, 125, 190],
+    costs: [45, 100, 175, 275, 420],
   },
   meta_greed: {
     id: 'meta_greed',
     name: 'Алчность склепа',
-    description: '+20% к добыче золота за ранг',
+    description: '+12% к добыче золота за ранг',
     iconKey: 'icon_crit_eye',
     maxRank: 5,
-    costs: [25, 55, 95, 145, 220],
+    costs: [55, 120, 210, 320, 480],
   },
   meta_wisdom: {
     id: 'meta_wisdom',
@@ -65,7 +65,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDefinition> = {
     description: '+15% к мета-опыту после смерти',
     iconKey: 'icon_haste',
     maxRank: 5,
-    costs: [25, 55, 95, 150, 225],
+    costs: [55, 120, 210, 330, 495],
   },
   meta_magnet: {
     id: 'meta_magnet',
@@ -73,19 +73,19 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDefinition> = {
     description: '+20% к радиусу магнита за ранг',
     iconKey: 'icon_magnet',
     maxRank: 5,
-    costs: [15, 35, 65, 110, 170],
+    costs: [35, 80, 145, 240, 375],
   },
   meta_dash: {
     id: 'meta_dash',
     name: 'Дыхание ветра',
-    description: '-8% к откату рывка за ранг',
+    description: '-7% к откату рывка за ранг',
     iconKey: 'icon_quick_dash',
     maxRank: 5,
-    costs: [20, 45, 85, 135, 200],
+    costs: [45, 100, 185, 295, 440],
   },
 };
 
 export function getMetaXpRequired(metaLevel: number): number {
   const n = Math.max(1, metaLevel) - 1;
-  return Math.round(75 + n * 65 + Math.pow(n, 1.35) * 18);
+  return Math.round(180 + n * 160 + Math.pow(n, 1.4) * 55);
 }

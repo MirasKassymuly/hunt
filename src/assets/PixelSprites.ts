@@ -52,8 +52,11 @@ function createEllipseTexture(
 export function generateAllTextures(scene: Phaser.Scene): void {
   // Contact shadows
   createEllipseTexture(scene, 'shadow_small', 24, 10, 'rgba(6, 4, 12, 0.52)');
+  createEllipseTexture(scene, 'shadow_wraith', 22, 8, 'rgba(38, 6, 42, 0.42)');
+  createEllipseTexture(scene, 'shadow_medium', 34, 12, 'rgba(6, 4, 12, 0.56)');
   createEllipseTexture(scene, 'shadow_large', 46, 16, 'rgba(6, 4, 12, 0.58)');
   createEllipseTexture(scene, 'shadow_boss', 64, 22, 'rgba(18, 4, 24, 0.68)');
+  createEllipseTexture(scene, 'shadow_boss_xl', 84, 26, 'rgba(22, 4, 16, 0.74)');
 
   generateHeroAndEnvironment(scene);
   generateStage2EnemiesAndLoot(scene);
@@ -789,14 +792,14 @@ function generateHeroAndEnvironment(scene: Phaser.Scene): void {
 }
 
 function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
-  // 1. SLIME (Слизень) — weakest melee enemy (16x16 -> 32x32)
+  // 1. SLIME (Слизень) — dark swamp-jade melee enemy (16x16 -> 32x32)
   const slimePalette: PaletteMap = {
-    o: '#16301b', // dark outline
-    d: '#286631', // dark green shadow
-    g: '#4db848', // slime body
-    l: '#8bf062', // glossy highlight
-    w: '#e8ffd9', // specular shine
-    e: '#0d140e', // eyes
+    o: PALETTE.enemyOutline, // dark outline (#120b18)
+    d: '#1c3829', // deep swamp-jade shadow
+    g: '#2d593e', // dark swamp-jade body
+    l: '#4a8059', // muted jade highlight
+    w: '#7da889', // damp sheen (avoids Alchemist neon acid clash)
+    e: '#e8f59a', // pale yellow eyes
   };
 
   drawPixelGrid(
@@ -810,7 +813,7 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
       '...oooolllgoo...',
       '..ooolwggggggo..',
       '..oolggggggggo..',
-      '.ooggggggggggoo.',
+      '.ooggoggggoggdo.',
       '.ooggeggggeggdo.',
       '.ooggeggggeggdo.',
       '.oodggggggggddo.',
@@ -835,7 +838,7 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
       '....oooooooo....',
       '..ooollgggggoo..',
       '.oolwggggggggoo.',
-      '.oogggggggggggo.',
+      '.ooggoggggogggo.',
       'ooggegggggegggdo',
       'ooggegggggegggdo',
       'oodggggggggggddo',
@@ -849,35 +852,36 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
     2
   );
 
-  // 2. BLOODTHIRSTY RABBIT (Кровожадный кролик) — fast rusher (16x16 -> 32x32)
+  // 2. BLOODTHIRSTY RABBIT (Кровожадный кролик) — fast 3/4 profile rusher (16x16 -> 32x32)
   const rabbitPalette: PaletteMap = {
-    o: '#1c1521', // dark outline
-    f: '#d9d2e0', // pale fur
-    s: '#a69ab3', // shaded fur
-    p: '#8f4759', // inner ear
-    r: '#ff2a3c', // glowing crimson eyes
-    b: '#b81427', // blood stain on muzzle/paws
-    w: '#ffffff', // sharp fangs
+    o: PALETTE.enemyOutline, // dark outline (#120b18)
+    d: '#382f42', // dark ashen fur
+    f: '#5c5066', // mid ashen fur
+    l: '#877994', // light ashen highlight
+    p: '#6e3448', // inner ear
+    r: '#ff1f44', // bright scarlet eye
+    b: '#a8132d', // blood stain on muzzle/paws
+    w: '#ffffff', // sharp white fangs
   };
 
   drawPixelGrid(
     scene,
     'rabbit_0',
     [
-      '...oo......oo...',
-      '..ofpo....opfo..',
-      '..ofpo....opfo..',
-      '..ofpo....opfo..',
-      '...ofooooooofo..',
-      '..offfffffffoo..',
-      '..ofrffoffrffo..',
-      '..offffbbffffo..',
-      '..osffbwwbffso..',
-      '...ossbbbbssso..',
-      '..oofffffffsso..',
-      '..offssssfffsso.',
-      '..obfo....ofbo..',
-      '...oo......oo...',
+      '..ooo...........',
+      '..olpoooo.......',
+      '...oflppoo......',
+      '....odflffoo....',
+      '.....olllllfoo..',
+      '....olffffllffo.',
+      '...offffforrffo.',
+      '..odffffofffbbo.',
+      '.oolffdddobwwbo.',
+      'ollfffddddobbo..',
+      'oooddddfffffo...',
+      '..ooddddodffo...',
+      '..oddo...obbo...',
+      '..ooo.....ooo...',
       '................',
       '................',
     ],
@@ -890,19 +894,19 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
     'rabbit_1',
     [
       '................',
-      '..oo........oo..',
-      '.ofpo......opfo.',
-      '..ofpo....opfo..',
-      '...ofooooooofo..',
-      '..offfffffffoo..',
-      '..ofrffoffrffo..',
-      '..offffbbffffo..',
-      '..osffbwwbffso..',
-      '...ossbbbbssso..',
-      '.oofffffffffsoo.',
-      '.obfss....ssbfo.',
-      '..oo........oo..',
-      '................',
+      '.oooo...........',
+      '..olppoooo......',
+      '...odflfffoo....',
+      '.....olllllfoo..',
+      '....olffffllffo.',
+      '...offffforrffo.',
+      '..odffffofffbbo.',
+      'oolfffdddobwwbo.',
+      'olffffddddobbo..',
+      '.oodddddffffboo.',
+      '.oddo....ooobbo.',
+      'oddo........ooo.',
+      'ooo.............',
       '................',
       '................',
     ],
@@ -910,15 +914,16 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
     2
   );
 
-  // 3. SPITTING LLAMA (Плюющаяся лама) — ranged enemy (18x20 -> 36x40)
+  // 3. SPITTING LLAMA (Плюющаяся лама) — ranged dark brown-ashen enemy (18x20 -> 36x40)
   const llamaPalette: PaletteMap = {
-    o: '#1d1624', // dark outline
-    w: '#d9c8b4', // wool main
-    l: '#efe2d1', // wool highlight
-    s: '#9e8873', // wool shadow
-    f: '#6e5749', // snout/legs
-    e: '#ffe45e', // manic yellow eyes
-    p: '#7cf046', // toxic drool on mouth
+    o: PALETTE.enemyOutline, // dark outline (#120b18)
+    s: '#382c36', // dark brown-ashen wool shadow
+    w: '#5c4952', // brown-ashen wool main
+    l: '#87727c', // ashen wool highlight
+    f: '#261c24', // dark snout & hooves
+    e: '#ffe838', // manic sulfur eyes
+    p: '#e62e4d', // crimson bile drool
+    y: '#ffea47', // sulfur froth glint
   };
 
   drawPixelGrid(
@@ -931,7 +936,7 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
       '....owllllwo......',
       '...owwewwewwo.....',
       '...owwffffwwo.....',
-      '....oofppfwo......',
+      '....oofpyfwo......',
       '.....owllwo.......',
       '.....owwwwo.......',
       '.....owwwso.......',
@@ -960,7 +965,7 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
       '....owllllwo......',
       '...owwewwewwo.....',
       '...owwffffwwo.....',
-      '....oofppfwo......',
+      '....oofpyfwo......',
       '.....owllwo.......',
       '.....owwwwo.......',
       '.....owwwso.......',
@@ -979,40 +984,41 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
     2
   );
 
-  // Llama toxic spit projectile (10x10 -> 20x20)
+  // Llama crimson-sulfur spit projectile (10x10 -> 20x20, distinct from Alchemist acid)
   drawPixelGrid(
     scene,
     'llama_spit',
     [
       '....oo....',
-      '..ooggoo..',
-      '.ogllllgo.',
-      '.glwwwwlg.',
-      'oglwwwwlgo',
-      'oglwwwwlgo',
-      '.glwwwwlg.',
-      '.ogllllgo.',
-      '..ooggoo..',
+      '..oorroo..',
+      '.oryyyyro.',
+      '.rywwwwyr.',
+      'orywwwwyro',
+      'orywwwwyro',
+      '.rywwwwyr.',
+      '.oryyyyro.',
+      '..oorroo..',
       '....oo....',
     ],
     {
-      o: '#193b14',
-      g: '#52cc33',
-      l: '#a2ff54',
-      w: '#ebffd6',
+      o: '#3b0818',
+      r: '#e62e4d',
+      y: '#ffea47',
+      w: '#ffffff',
     },
     2
   );
 
   // 4. GIANT SKELETON HAND (Огромная рука скелета) — first elite boss (28x28 -> 56x56)
   const handPalette: PaletteMap = {
-    o: '#140c1c', // dark necrotic outline
-    b: '#e8e0cf', // ivory bone
-    l: '#fffaf0', // bright bone ridge
-    s: '#a69986', // shaded bone
-    d: '#695c54', // deep joint cracks
-    a: '#9c27b0', // necrotic purple aura
-    r: '#ff3355', // crimson rune eye in palm
+    o: PALETTE.enemyOutline, // dark outline (#120b18)
+    s: '#8c7c6e', // shaded ashen bone
+    b: '#c7b9a5', // ashen bone main
+    l: '#ede4d5', // bright ashen bone ridge
+    d: '#4d413b', // deep joint cracks
+    c: '#d9183b', // ruby eye outer ring
+    r: '#ff2950', // vivid ruby eye core
+    w: '#ffd6e0', // hot ruby pupil glint
   };
 
   drawPixelGrid(
@@ -1030,12 +1036,12 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
       'obbooddoooobooooobooooobso..',
       'oddoobbbbbbbbbbbbbbbbbbbso..',
       '.obsooblllbbbbbbbbbbbllbsso.',
-      '.oddobbbbbbddbbbbddbbbbbsso.',
-      '..obsbbbbbbdarrradbbbbbssso.',
-      '..oobbbbbbbdarrradbbbbbssso.',
-      '...oobbbbbbdaaaaadbbbbbssso.',
-      '...oobbbbbbdddddddbbbbbssso.',
-      '....oobbbbbbbbbbbbbbbbssso..',
+      '.oddobbbbbbdcccccdbbbbbbsso.',
+      '..obsbbbbbdccrrrccdbbbbssso.',
+      '..oobbbbbbdccrwrccdbbbbssso.',
+      '...oobbbbbdccrrrccdbbbbssso.',
+      '...oobbbbbbdcccccdbbbbbssso.',
+      '....oobbbbbbbddbbbbbbbssso..',
       '....ooobbbbbbbddbbbbbbssso..',
       '.....ooobbbbssddsssbbssso...',
       '......ooosssssddssssssso....',
@@ -1045,7 +1051,7 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
       '.........ooobllbsbooo.......',
       '.........ooobbbbsbooo.......',
       '..........ooossssooo........',
-      '...........aaaaaaaa.........',
+      '...........oooooooo.........',
       '............................',
     ],
     handPalette,
@@ -1068,12 +1074,12 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
       'obbooddoooobooooobooooobso..',
       'oddoobbbbbbbbbbbbbbbbbbbso..',
       '.obsooblllbbbbbbbbbbbllbsso.',
-      '.oddobbbbbbddbbbbddbbbbbsso.',
-      '..obsbbbbbbdaaaaadbbbbbssso.',
-      '..oobbbbbbbdarrradbbbbbssso.',
-      '...oobbbbbbdaaaaadbbbbbssso.',
-      '...oobbbbbbdddddddbbbbbssso.',
-      '....oobbbbbbbbbbbbbbbbssso..',
+      '.oddobbbbbbdcccccdbbbbbbsso.',
+      '..obsbbbbbdccrrrccdbbbbssso.',
+      '..oobbbbbbdcrwwwrcdbbbbssso.',
+      '...oobbbbbdccrrrccdbbbbssso.',
+      '...oobbbbbbdcccccdbbbbbssso.',
+      '....oobbbbbbbddbbbbbbbssso..',
       '....ooobbbbbbbddbbbbbbssso..',
       '.....ooobbbbssddsssbbssso...',
       '......ooosssssddssssssso....',
@@ -1082,10 +1088,676 @@ function generateStage2EnemiesAndLoot(scene: Phaser.Scene): void {
       '.........ooobbbbsbooo.......',
       '.........ooobllbsbooo.......',
       '..........ooossssooo........',
-      '..........aaaaaaaaaa........',
+      '...........oooooooo.........',
       '............................',
     ],
     handPalette,
+    2
+  );
+
+  // 5. BLOAT TOAD (Раздутая жаба) — exploding mud-brown pustule mob (20x18 -> 40x36)
+  const toadPalette: PaletteMap = {
+    o: PALETTE.enemyOutline, // '#120b18'
+    d: '#2b2421', // deep mud shadow
+    m: '#473d34', // mud-brown skin
+    l: '#6b5c4d', // mud highlight
+    r: '#b84c00', // inflamed boil rim
+    a: '#ff9500', // glowing amber pustule
+    y: '#fff056', // bright sulfur boil core
+    e: '#ff2950', // furious ruby eyes
+  };
+
+  drawPixelGrid(
+    scene,
+    'bloat_toad_0',
+    [
+      '....................',
+      '....oooo....oooo....',
+      '...omllmo..omllmo...',
+      '...omeemoooomeemo...',
+      '..oommmmmllmmmmmoo..',
+      '.ommmraamllmaarmmmo.',
+      '.ommrayammmmayarmmo.',
+      'ommmraammmmmmaarmmmo',
+      'ommddooooooooooddmmo',
+      'ommmmdmmmmmmmmddmmmo',
+      'omraammmraammmmaarmo',
+      'omryammmryammmmayrmo',
+      'odmrammdraamddmarmdo',
+      '.odddmmmmmmmmmmdddo.',
+      '.odmddooodddooddmdo.',
+      'oodddo..oooo..odddoo',
+      'ooooo..........ooooo',
+      '....................',
+    ],
+    toadPalette,
+    2
+  );
+
+  drawPixelGrid(
+    scene,
+    'bloat_toad_1',
+    [
+      '....oooo....oooo....',
+      '...omllmo..omllmo...',
+      '...omeemoooomeemo...',
+      '..oommllmmmmllmmoo..',
+      '.ommraammllmmaarmmo.',
+      'ommrayyammmmayyarmmo',
+      'ommraaymmllmyyaarmmo',
+      'ommdoooooooooooodmmo',
+      'ommddmraayyaarmddmmo',
+      'omraamryyyyyyrmaarmo',
+      'omryyamraaaarmayyrmo',
+      'omraammdrrrrdmmaarmo',
+      'oddddmmmmmmmmmmddddo',
+      '.odddddmmmmmmdddddo.',
+      '.odmddooodddooddmdo.',
+      '.ooddo..oooo..oddoo.',
+      '..ooo..........ooo..',
+      '....................',
+    ],
+    toadPalette,
+    2
+  );
+
+  // 6. CRYPT GOLEM (Гранитный голем) — armored gravestone monolith (26x26 -> 52x52)
+  const golemPalette: PaletteMap = {
+    o: PALETTE.enemyOutline, // '#120b18'
+    d: '#2a2c3b', // deep granite shadow
+    g: '#484d63', // granite mid
+    l: '#767e99', // granite light
+    h: '#a5aec7', // granite bevel highlight
+    r: '#b84214', // carved amber rune outer
+    a: '#ff9e2c', // bright amber rune core
+    y: '#ffe299', // hot rune spark
+  };
+
+  drawPixelGrid(
+    scene,
+    'crypt_golem_0',
+    [
+      '..........................',
+      '.......oooooooooooo.......',
+      '......ohhhhhhhhhhhho......',
+      '.....ohllllllllllllgo.....',
+      '.....ohlggggggggggdgo.....',
+      '.....ohlggdggggdggdgo.....',
+      '..oooooggrrrrrrrrggooooo..',
+      '.ohhhhoggrraaaarrggohhhho.',
+      '.ohllgoggraayyaarggohllgo.',
+      '.ohlggoggrraaaarrggohlggo.',
+      '.ohlggoggrrrrrrrrggohlggo.',
+      '.ohlggogggdggggdgggohlggo.',
+      '.ohdggoggggggggggggohdggo.',
+      '.ohdggoggggrrrrggggohdggo.',
+      '.odddgoggggraarggggodddgo.',
+      '.odddgoogggrrrrgggoodddgo.',
+      '.ohllgo.ogggddgggo.ohllgo.',
+      '.ohgggo.oggggggggo.ohgggo.',
+      '.odddgo.ooddddddgo.odddgo.',
+      '..oooo..ooggggggoo..oooo..',
+      '........ohggoooggo........',
+      '........ohggoooggo........',
+      '........oggdooogdo........',
+      '.......ohggdoooggdo.......',
+      '.......oddddooodddo.......',
+      '.......oooooooooooo.......',
+    ],
+    golemPalette,
+    2
+  );
+
+  drawPixelGrid(
+    scene,
+    'crypt_golem_1',
+    [
+      '..........................',
+      '..........................',
+      '.......oooooooooooo.......',
+      '......ohhhhhhhhhhhho......',
+      '.....ohllllllllllllgo.....',
+      '.....ohlggggggggggdgo.....',
+      '.....ohlggdggggdggdgo.....',
+      '..oooooggrrrrrrrrggooooo..',
+      '.ohhhhoggrraaaarrggohhhho.',
+      '.ohllgoggraayyaarggohllgo.',
+      '.ohlggoggrayyyyarggohlggo.',
+      '.ohlggoggrrrrrrrrggohlggo.',
+      '.ohlggogggdggggdgggohlggo.',
+      '.ohdggoggggggggggggohdggo.',
+      '.ohdggoggggrrrrggggohdggo.',
+      '.odddgoggggaaaaggggodddgo.',
+      '.odddgoogggrrrrgggoodddgo.',
+      '.ohllgo.ogggddgggo.ohllgo.',
+      '.ohgggo.oggggggggo.ohgggo.',
+      '.odddgo.ooddddddgo.odddgo.',
+      '..oooo..ooggggggoo..oooo..',
+      '.......ohgggoooggo........',
+      '.......oddddoooggo........',
+      '.......ooooooooggdo.......',
+      '.............oodddo.......',
+      '.............oooooo.......',
+    ],
+    golemPalette,
+    2
+  );
+
+  // 7. VEIL WRAITH (Призрак вуали) — sharp inverted-triangle shroud (18x22 -> 36x44)
+  const wraithPalette: PaletteMap = {
+    o: PALETTE.enemyOutline, // '#120b18'
+    d: '#1e1233', // deep shroud shadow
+    s: '#372159', // shroud mid
+    l: '#5a3885', // shroud highlight
+    m: '#ebe1f5', // cracked white porcelain mask
+    c: '#8f7fa3', // mask crack
+    p: '#ff2ea6', // spectral magenta eyes & edges
+    g: '#ff9ee0', // hot spectral edge glint
+  };
+
+  drawPixelGrid(
+    scene,
+    'veil_wraith_0',
+    [
+      '......oooooo......',
+      '....oosllllsoo....',
+      '...osllssssllso...',
+      '..opssmmmmmmsspo..',
+      '.ogpssmmcmcmsspgo.',
+      'ogpsssmpcmpmssspgo',
+      'opsssdommmmodssspo',
+      '.opssddsmmsddsspo.',
+      '.opssddddddddsspo.',
+      '..opssddlsddsspo..',
+      '..opssddlsddsspo..',
+      '...opssddddsspo...',
+      '...opsddssddspo...',
+      '....opsddddspo....',
+      '....opssddsspo....',
+      '.....opsddspo.....',
+      '.....opsddspo.....',
+      '......opddpo......',
+      '......opsspo......',
+      '.......oppo.......',
+      '........gp........',
+      '........p.........',
+    ],
+    wraithPalette,
+    2
+  );
+
+  drawPixelGrid(
+    scene,
+    'veil_wraith_1',
+    [
+      '..................',
+      '......oooooo......',
+      '....oosllllsoo....',
+      '...osllssssllso...',
+      '..opssmmmmmmsspo..',
+      '.ogpssmmcmcmsspgo.',
+      'ogpsssmpcmpmssspgo',
+      'gopssdommmmodsspog',
+      '.opssddsmmsddsspo.',
+      '..opssddddddsspo..',
+      '..opssddlsddsspo..',
+      '...opssdllssspo...',
+      '...opsddssddspo...',
+      '....opsddddspo....',
+      '....opssddsspo....',
+      '.....opsddspo.....',
+      '......opddpo......',
+      '......opsdpo......',
+      '.......opgo.......',
+      '........pg........',
+      '.........p........',
+      '..................',
+    ],
+    wraithPalette,
+    2
+  );
+
+  // 8. CULT GOAT (Козёл-культист) — cherry robe, asymmetric horns, brass ruby staff (22x24 -> 44x48)
+  const cultGoatPalette: PaletteMap = {
+    o: PALETTE.enemyOutline, // '#120b18'
+    d: '#261421', // dark cherry robe
+    r: '#472136', // mid cherry robe
+    l: '#6e3550', // cherry robe highlight
+    h: '#9e9289', // asymmetric goat horns
+    s: '#695f58', // horn shade
+    f: '#d9cfc7', // pale goat face
+    b: '#c9963b', // brass staff & clasp
+    k: '#855d1c', // brass shade
+    e: '#ff1f4b', // ruby eye
+    w: '#ff99ad', // ruby eye highlight
+  };
+
+  drawPixelGrid(
+    scene,
+    'cult_goat_0',
+    [
+      '..oo.............ooo..',
+      '.ohho...........obbbo.',
+      '.ohso....ooo...obewbo.',
+      '..ohso..ohsho..obeeko.',
+      '...ohsoohffho...obbbo.',
+      '....ooofffffo....oko..',
+      '....oofefeffo....obo..',
+      '.....offffffo....obo..',
+      '....oorrffrroo...obo..',
+      '...orllrrrrllro..obo..',
+      '..orllrrbbbrllro.obo..',
+      '..orrrrrddrrrrro.obo..',
+      '.orrlrrrddrrrrrobbbo..',
+      '.orrlrrrddrrrrrrrbko..',
+      '.ordrrrrddrrrrrooobo..',
+      '..odrrrrddrrrrro.obo..',
+      '..odrrrrddrrrrro.obo..',
+      '..odrrrddddrrrro.obo..',
+      '.odrllrrddrrllro.obo..',
+      '.odrrrrddddrrrro.oko..',
+      '.odddddddddddddo.obo..',
+      '..oddddo..odddo..oko..',
+      '..ooooo....oooo..ooo..',
+      '......................',
+    ],
+    cultGoatPalette,
+    2
+  );
+
+  drawPixelGrid(
+    scene,
+    'cult_goat_1',
+    [
+      '..oo............obwbo.',
+      '.ohho..........obewebo',
+      '.ohso....ooo...obewbko',
+      '..ohso..ohsho...obbbo.',
+      '...ohsoohffho....oko..',
+      '....ooofffffo....obo..',
+      '....oofefeffo....obo..',
+      '.....offffffo....obo..',
+      '....oorrffrroo...obo..',
+      '...orllrrrrllro..obo..',
+      '..orllrrbbbrllro.obo..',
+      '..orrrrrddrrrrrobbbo..',
+      '.orrlrrrddrrrrrrrbko..',
+      '.orrlrrrddrrrrrooobo..',
+      '.ordrrrrddrrrrro.obo..',
+      '..odrrrrddrrrrro.obo..',
+      '..odrrrrddrrrrro.obo..',
+      '.oodrrrddddrrrro.obo..',
+      '.odrllrrddrrllro.oko..',
+      '.odrrrrddddrrrro.obo..',
+      '.odddddddddddddo.oko..',
+      '.oodddo....odddo.ooo..',
+      '..oooo......oooo......',
+      '......................',
+    ],
+    cultGoatPalette,
+    2
+  );
+
+  // 9. BELL WARDEN (Звонарь Склепа) — Boss #2: iron cage executioner + cracked fiery bronze bell (38x40 -> 76x80)
+  const bellWardenPalette: PaletteMap = {
+    o: '#120b18', // deep outline & helmet cage void
+    d: '#24212b', // dark wrought iron armor
+    i: '#413d4d', // iron armor mid
+    l: '#686478', // iron highlight & chains
+    c: '#9691a8', // steel chain glint
+    r: '#2b1420', // dark executioner tabard
+    b: '#54452b', // tarnished bronze shadow
+    B: '#7d6741', // bronze bell mid
+    g: '#a68c56', // bronze highlight / rim
+    p: '#395e55', // verdigris patina
+    e: '#ff6a00', // fiery crack outer & cage embers
+    y: '#ffe66d', // blazing fire crack core & eyes
+  };
+
+  drawPixelGrid(
+    scene,
+    'bell_warden_0',
+    [
+      '..................oo..................',
+      '.................olco.................',
+      '..............oooolloooo..............',
+      '.............ollllllllllo.............',
+      '............olidodlidodilo............',
+      '............olidoooioooilo............',
+      '............olidoeyoeyoilo............',
+      '............olidoyeoeyoilo............',
+      '............olidoooioooilo............',
+      '............olidodlidodilo............',
+      '....ooo......oliiiiiiiilo......ooo....',
+      '...olllo....ooddddddddddoo....olllo...',
+      '..oliiilooooilliiiiiiiilliooooliiilo..',
+      '.ollliiillloooiiddddddiiooollliiilllo.',
+      '.oliiiiiiilldclddddddddlcdlliiiiiillo.',
+      '.odiiiiddillocloodddooolcolliddiiiido.',
+      '.odddddddildolcoolloolclodliddddddddo.',
+      '..ooodddoicloooollllloooociodddooo....',
+      '....ooddoilooogggggggggoooloddoo......',
+      '....oliiolcogBppBBBBBBbbgoclilo.......',
+      '....oliioooggBppBBBBBeybbooiilo.......',
+      '....odddooggBBBppBBBeyebbbooddo.......',
+      '.....ooocoggBBBBBBBeyyebbbbooo........',
+      '......oicoggBBBBBBeyyebbbbbo..........',
+      '......oicoggBBBBBeyyebbbbpbo..........',
+      '.......oooggBBBBBBeyyebbppbo..........',
+      '........oggBBBBBBBBeyyebbbpbo.........',
+      '........oggBBBBBBBeyyebbbbbbo.........',
+      '........oggBBpBBBeyyebbbbbbbbo........',
+      '.......ogggBppBBeyyebbbbbbbbbo........',
+      '.......oggggggBgeyyeggggggggggo.......',
+      '......ogggggggggeyyeggggggbbgggo......',
+      '......obbbbbbbbbeyyebbbbbbbbbbbo......',
+      '.......oooooooooeyyoooooooooooo.......',
+      '........orrrddooieyooooddrrro.........',
+      '........oroiddlooiyooolddioro.........',
+      '........o.oidddlooooolldddioo.........',
+      '..........oiilldo....odlliiio.........',
+      '.........oodddddo....oddddddoo........',
+      '.........oooooooo....oooooooo.........',
+    ],
+    bellWardenPalette,
+    2
+  );
+
+  drawPixelGrid(
+    scene,
+    'bell_warden_1',
+    [
+      '......................................',
+      '..................oo..................',
+      '.................olco.................',
+      '..............oooolloooo..............',
+      '.............ollllllllllo.............',
+      '............olidodlidodilo............',
+      '............olidoooioooilo............',
+      '............olidoyyoeyoilo............',
+      '............olidoeyoyyoilo............',
+      '............olidoooioooilo............',
+      '....ooo.....olidodlidodilo.....ooo....',
+      '...olllo.....oliiiiiiiilo.....olllo...',
+      '..oliiilooooooddddddddddooooolliiilo..',
+      '.ollliiillloilliiiiiiiilloollliiilllo.',
+      '.oliiiiiiillooiiddddddiioollliiiiillo.',
+      '.odiiiiddilldclddddddddlcolliddiiiido.',
+      '.odddddddildocloodddooollodliddddddddo',
+      '..ooodddoicloolcoolloolcociodddoooo...',
+      '....ooddoilooooolllllloooooloddoo.....',
+      '....oliiolc.ogggggggggoo..oclilo......',
+      '....oliioo.ogBppBBBBBBbbo..oiilo......',
+      '....odddo.oggBppBBBBBeybbo..oddo......',
+      '.....oooc.oggBBBppBBeyybbbo..oo.......',
+      '......oic.oggBBBBBBeyyybbbbo..........',
+      '.......oc.oggBBBBBeyyyebbpbo..........',
+      '.......oo.oggBBBBBBeyyyeppbo..........',
+      '..........oggBBBBBBBeyyyebbbo.........',
+      '..........oggBBBBBBeyyyebbbbbo........',
+      '..........oggBBpBBeyyyebbbbbbbo.......',
+      '.........ogggBppBeyyyebbbbbbbbbo......',
+      '.........oggggggBgyyyeggggggggggo.....',
+      '........oggggggggeyyeeggggggbbgggo....',
+      '........obbbbbbbbeyyeebbbbbbbbbbbo....',
+      '.........ooooooooeyyeoooooooooooo.....',
+      '........orrrddooooeiyooooddrrro.......',
+      '........oroiddlo..oyyooolddioro.......',
+      '........o.oidddlo..oeoolldddioo.......',
+      '..........oiilldo....odlliiio.........',
+      '.........oodddddo....oddddddoo........',
+      '.........oooooooo....oooooooo.........',
+    ],
+    bellWardenPalette,
+    2
+  );
+
+  // 10. CRIMSON STAG OF THE ABYSS (Багровый Олень Бездны) — Boss #3: charred stag skull, crown antlers + floating sigil, open ribcage + blazing heart (44x48 -> 88x96)
+  const crimsonStagPalette: PaletteMap = {
+    o: '#120b18', // abyssal outline & hollow
+    k: '#332329', // charred dark bone & hooves
+    m: '#5c444c', // charred mid bone & antlers
+    s: '#947880', // ashen bone highlight & ribs
+    b: '#d4c4c8', // pale bone ridge & skull
+    d: '#6e0a20', // deep crimson shadow
+    r: '#d9113a', // vivid crimson sigil & heart
+    p: '#ff476c', // radiant scarlet glow
+    w: '#ffe0e8', // blazing pale-rose core
+  };
+
+  drawPixelGrid(
+    scene,
+    'crimson_stag_0',
+    [
+      '...oo..................................oo...',
+      '..obbo.......oo..............oo.......obbo..',
+      '..osmo......obbo............obbo......omso..',
+      '...osmo.....osmo.....rr.....omso.....omso...',
+      '....osmo.....omo....rppd....omo.....omso....',
+      '.oo..osmo...oomo...rpwwpr...omoo...omso..oo.',
+      'obbo..osmo..omso..rpwwwwpr..osmo..omso..obbo',
+      'osmmo..osmooomso.drpwwwwprd.osmooomso..ommso',
+      '.oommo..osmmmsmo..rpwwwwpr..omsmmmso..ommoo.',
+      '...ommmo.oommmko...rpwwpr...okmmmoo.ommmo...',
+      '....oommo..ommko....rppd....okmmo..ommoo....',
+      '......ommo.ommko.....rr.....okmmo.ommo......',
+      '.......oommommko.....dd.....okmmommoo.......',
+      '.........oommmko............okmmmoo.........',
+      '..........oomkkkooooooooooookkkmoo..........',
+      '...........ookmbbbbbbbbbbbbbbmkoo...........',
+      '...........okmbbssssssssssssbbmko...........',
+      '..........okmbssorpwossoowprossmko..........',
+      '..........okmbsorwwpoooopwwrosbmko..........',
+      '...........okmbsorpoobbbooprosmko...........',
+      '............okmbsoobbbbbboosbmko............',
+      '.............okmbssobssbossbmko.............',
+      '..............okmbbsoooosbbmko..............',
+      '........oooo...okmbbobobbbmko...oooo........',
+      '......ookmmko...okmmbbbbmmko...okmmkoo......',
+      '.....okmmssmkko..ookmmmmkoo..okkmmssmko.....',
+      '....okmmbbbbmmkkoooooddoooookkmmbbbbmmko....',
+      '...okmbbssssbbmmkooodrrdoookmmbbssssbbmko...',
+      '...okmbssmmssbbmkooorppprookmbbssmmssbmko...',
+      '...okmbmmkkoobbmkooorpwwprokmbbokkmkmbmko...',
+      '....okmko..oobbmkoodrpwwprdombboo..okmko....',
+      '....ooko..oobbmmkoodrppwprdommmboo..okoo....',
+      '..........okmmbbkooodrppproombbmko..........',
+      '..........okmbbmkooooodrrooombbmko..........',
+      '...........okmmkooooodddddoookmko...........',
+      '............okkko..ookmkmkoo.okko...........',
+      '.............ooo..okmmbbmmko..oo............',
+      '..................okmssssmko................',
+      '.................okmmkoommmko...............',
+      '................okmmko..okmmko..............',
+      '...............okmmko....okmmko.............',
+      '..............okmsko......oksmko............',
+      '..............okmko........okmko............',
+      '.............okmko..........okmko...........',
+      '............okkkko..........okkkko..........',
+      '............orkkko..........okkkro..........',
+      '............okooko..........okooko..........',
+      '............oo..oo..........oo..oo..........',
+    ],
+    crimsonStagPalette,
+    2
+  );
+
+  drawPixelGrid(
+    scene,
+    'crimson_stag_1',
+    [
+      '............................................',
+      '...oo..................................oo...',
+      '..obbo.......oo......rr......oo.......obbo..',
+      '..osmo......obbo....rppd....obbo......omso..',
+      '...osmo.....osmo...rpwwpr...omso.....omso...',
+      '....osmo.....omo..rpwwwwpr..omo.....omso....',
+      '.oo..osmo...oomo.drpwwwwprd.omoo...omso..oo.',
+      'obbo..osmo..omso.rpwwwwwwpr.osmo..omso..obbo',
+      'osmmo..osmooomso.drpwwwwprd.osmooomso..ommso',
+      '.oommo..osmmmsmo..rpwwwwpr..omsmmmso..ommoo.',
+      '...ommmo.oommmko...rpwwpr...okmmmoo.ommmo...',
+      '....oommo..ommko....rppd....okmmo..ommoo....',
+      '......ommo.ommko.....rr.....okmmo.ommo......',
+      '.......oommommko.....dd.....okmmommoo.......',
+      '.........oommmko............okmmmoo.........',
+      '..........oomkkkooooooooooookkkmoo..........',
+      '...........ookmbbbbbbbbbbbbbbmkoo...........',
+      '...........okmbbssssssssssssbbmko...........',
+      '..........okmbssorpwossoowprossmko..........',
+      '..........okmbsorwwwpoopwwwrosbmko..........',
+      '...........okmbsorpoobbbooprosmko...........',
+      '............okmbsoobbbbbboosbmko............',
+      '.............okmbssobssbossbmko.............',
+      '..............okmbbsoooosbbmko..............',
+      '........oooo...okmbbobobbbmko...oooo........',
+      '......ookmmko...okmmbbbbmmko...okmmkoo......',
+      '.....okmmssmkko..ookmmmmkoo..okkmmssmko.....',
+      '....okmmbbbbmmkkoooodrrdoookkmmbbbbmmkko....',
+      '...okmbbssssbbmmkooorppprookmmbbssssbbmko...',
+      '...okmbssmmssbbmkooorpwwprokmbbssmmssbmko...',
+      '...okmbmmkkoobbmkodrpwwwprdkmbbokkmkmbmko...',
+      '....okmko..oobbmkodrpwwwprdombboo..okmko....',
+      '....ooko..oobbmmkodrppwpprdommmboo..okoo....',
+      '..........okmmbbkoodrpppproombbmko..........',
+      '..........okmbbmkooodrrprooombbmko..........',
+      '...........okmmkooooodddddoookmko...........',
+      '............okkko..ookmkmkoo.okko...........',
+      '.............ooo..okmmbbmmko..oo............',
+      '..................okmssssmko................',
+      '.................okmmkoommmko...............',
+      '...............okmmko....okmmko.............',
+      '..............okmsko......oksmko............',
+      '.............okkkko........okmko............',
+      '.............orkkko........okmko............',
+      '.............okooko........okmko............',
+      '.............oo..oo.......okkkko............',
+      '..........................okkkro............',
+      '..........................okooko............',
+    ],
+    crimsonStagPalette,
+    2
+  );
+
+  // Boss & elite projectiles (Packages 3-4)
+  // Bone shard in scarlet rim (12x6 -> 24x12)
+  drawPixelGrid(
+    scene,
+    'boss_bone_shard',
+    [
+      '...ooorr....',
+      '.oorbbbrrr..',
+      'orbbbbwwwwr.',
+      'orbbbbwwwwr.',
+      '.oorbbbrrr..',
+      '...ooorr....',
+    ],
+    {
+      o: PALETTE.enemyOutline,
+      r: '#d9183b',
+      b: '#e8e0cf',
+      w: '#ffffff',
+    },
+    2
+  );
+
+  // Bronze-fire bell echo rhombus (10x10 -> 20x20)
+  drawPixelGrid(
+    scene,
+    'bell_echo_orb',
+    [
+      '....oo....',
+      '...obbo...',
+      '..obyybo..',
+      '.obywwybo.',
+      'obywwwwybo',
+      'obywwwwybo',
+      '.obywwybo.',
+      '..obyybo..',
+      '...obbo...',
+      '....oo....',
+    ],
+    {
+      o: '#2b180a',
+      b: '#ff6a00',
+      y: '#ffe66d',
+      w: '#ffffff',
+    },
+    2
+  );
+
+  // Crimson spear projectile (16x6 -> 32x12)
+  drawPixelGrid(
+    scene,
+    'crimson_spear',
+    [
+      '.........oooo...',
+      '.oo.....odrrwo..',
+      'oddddddrrrwwwwwo',
+      'oddddddrrrwwwwwo',
+      '.oo.....odrrwo..',
+      '.........oooo...',
+    ],
+    {
+      o: '#260711',
+      d: '#d9113a',
+      r: '#ff476c',
+      w: '#ffe0e8',
+    },
+    2
+  );
+
+  // Emerald-crimson healing heart/orb (10x10 -> 20x20)
+  drawPixelGrid(
+    scene,
+    'heal_orb',
+    [
+      '...oooo...',
+      '.oogllgoo.',
+      '.oglwwlgo.',
+      'ogrrllrrgo',
+      'ogrrrrrrgo',
+      'oglrrrrlgo',
+      'ogglrrlggo',
+      '.oggggggo.',
+      '.ooggggoo.',
+      '...oooo...',
+    ],
+    {
+      o: '#122e1c',
+      g: '#2ecc71',
+      l: '#94ffbe',
+      w: '#ffffff',
+      r: '#ff3b5c',
+    },
+    2
+  );
+
+  // Golden runic boss reliquary (12x12 -> 24x24)
+  drawPixelGrid(
+    scene,
+    'boss_relic',
+    [
+      '....oooo....',
+      '...ogwwgo...',
+      '..oodggdoo..',
+      '.oogwwwwgoo.',
+      'ogwgdrrdgwgo',
+      'ogwdrwwrdwgo',
+      'ogwgdrrdgwgo',
+      '.oogddddgoo.',
+      '..oodggdoo..',
+      '...ogwwgo...',
+      '..ooddddoo..',
+      '..oooooooo..',
+    ],
+    {
+      o: '#2e1d08',
+      d: '#c98a1c',
+      g: '#ffd166',
+      w: '#fff6c2',
+      r: '#ff2950',
+    },
     2
   );
 

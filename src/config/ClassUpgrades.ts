@@ -59,7 +59,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_arcane_bolt',
     accentColor: 0x7cf0ff,
     maxLevel: 3,
-    getDescription: () => 'Тайный резонанс: +35% урона и +24px к радиусу мини-волны',
+    getDescription: () => 'Тайный резонанс: +25% урона и +16px к радиусу мини-волны',
   },
   cls_mage_nova: {
     id: 'cls_mage_nova',
@@ -68,7 +68,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_chain_lightning',
     accentColor: 0xffd166,
     maxLevel: 3,
-    getDescription: () => 'Ульта «Аркановая Нова»: -18% откат и +35% к урону взрыва',
+    getDescription: () => 'Ульта «Аркановая Нова»: -15% откат, +25% урона и +16px к радиусу Новы',
   },
   cls_mage_multicast: {
     id: 'cls_mage_multicast',
@@ -77,7 +77,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_haste',
     accentColor: 0xb185ff,
     maxLevel: 3,
-    getDescription: () => '+18% шанс мгновенно выпустить дополнительный залп стрел',
+    getDescription: () => '+14% шанс мгновенно выпустить дополнительный залп стрел',
   },
 
   cls_knight_cleave: {
@@ -96,7 +96,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_vitality',
     accentColor: 0xe63946,
     maxLevel: 3,
-    getDescription: () => 'Проклятая броня: +8% защиты и +50% урона ответных шипов',
+    getDescription: () => 'Проклятая броня: +8% защиты, +50% урона и +16px к радиусу ответных шипов',
   },
   cls_knight_whirlwind: {
     id: 'cls_knight_whirlwind',
@@ -105,7 +105,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_quick_dash',
     accentColor: 0xffd166,
     maxLevel: 3,
-    getDescription: () => 'Ульта «Вихрь клинков»: -18% откат и +0.35с длительности',
+    getDescription: () => 'Ульта «Вихрь клинков»: -12% откат, +0.25с длительности и +14px радиуса Вихря',
   },
 
   // Ranger exclusives
@@ -125,7 +125,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_swiftness',
     accentColor: 0xffd166,
     maxLevel: 3,
-    getDescription: () => 'Ульта «Веерный залп»: -18% откат и +3 стрелы в веере',
+    getDescription: () => 'Ульта «Веерный залп»: -14% откат и +2 стрелы в веере',
   },
   cls_ranger_frenzy: {
     id: 'cls_ranger_frenzy',
@@ -134,7 +134,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_haste',
     accentColor: 0xa6ff96,
     maxLevel: 3,
-    getDescription: () => 'Инстинкт хищника: +8% скорости бега и атаки за каждый стак критов',
+    getDescription: () => 'Инстинкт хищника: +6% скорости атаки и +4% бега за каждый стак критов',
   },
 
   // Vampire exclusives
@@ -145,7 +145,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_vitality',
     accentColor: 0xe63946,
     maxLevel: 3,
-    getDescription: () => '+2 HP к вампиризму и +22% к урону когтей / кинжалов',
+    getDescription: () => '+1 HP к вампиризму, +18% к урону и шире размах когтей',
   },
   cls_vampire_fury: {
     id: 'cls_vampire_fury',
@@ -163,7 +163,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_quick_dash',
     accentColor: 0xffd166,
     maxLevel: 3,
-    getDescription: () => 'Ульта «Кровавый рой»: -18% откат и +0.4с длительности роя',
+    getDescription: () => 'Ульта «Кровавый рой»: -18% откат и +0.25с длительности роя',
   },
 
   // Necromancer exclusives
@@ -183,7 +183,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_might',
     accentColor: 0xdf73ff,
     maxLevel: 3,
-    getDescription: () => '+35% к урону скелетов-миньонов и костяных зарядов',
+    getDescription: () => '+22% к урону скелетов-миньонов и костяных зарядов',
   },
   cls_necro_legion: {
     id: 'cls_necro_legion',
@@ -192,7 +192,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_fireball',
     accentColor: 0xffd166,
     maxLevel: 3,
-    getDescription: () => 'Ульта «Зов легиона»: -18% откат и +40% урона взрыва костей',
+    getDescription: () => 'Ульта «Зов легиона»: -18% откат и +30% урона взрыва костей',
   },
 
   // Alchemist exclusives
@@ -203,7 +203,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_frost_ring',
     accentColor: 0xa2ff54,
     maxLevel: 3,
-    getDescription: () => 'Кислотные лужи: +30% к урону и +14px к радиусу разлива',
+    getDescription: () => 'Кислотные лужи: +20% к урону и +10px к радиусу разлива луж',
   },
   cls_alch_duration: {
     id: 'cls_alch_duration',
@@ -212,7 +212,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_magnet',
     accentColor: 0x6bf28f,
     maxLevel: 3,
-    getDescription: () => '+1.2с к времени жизни луж и +12% уязвимости врагов в кислоте',
+    getDescription: () => '+0.8с к времени жизни луж и +6% уязвимости врагов в кислоте',
   },
   cls_alch_barrage: {
     id: 'cls_alch_barrage',
@@ -221,7 +221,7 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     iconKey: 'icon_fireball',
     accentColor: 0xffd166,
     maxLevel: 3,
-    getDescription: () => 'Ульта «Залп чумных колб»: -18% откат и +2 дополнительные колбы',
+    getDescription: () => 'Ульта «Залп чумных колб»: -18% откат и +1 дополнительная колба',
   },
 };
 

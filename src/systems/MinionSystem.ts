@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { soundFX } from '../assets/SoundFX';
 import type { Player } from '../entities/Player';
-import type { EnemyPool } from './EnemyPool';
+import type { EnemyPool, PooledEnemy } from './EnemyPool';
 import type { WeaponFxCallbacks } from './WeaponSystem';
 
 interface PooledMinion {
@@ -16,15 +16,16 @@ interface PooledMinion {
 
 /**
  * Zero-GC Object Pool of friendly Skeleton Minions for the Necromancer.
- * Uses lightweight vector AI (no Arcade Physics bodies) so 12+ skeletons
+ * Uses lightweight vector AI (no Arcade Physics bodies) so 16+ skeletons
  * run smoothly alongside 100+ enemies at 60 FPS.
  */
 export class MinionSystem {
   private readonly scene: Phaser.Scene;
   private readonly pool: PooledMinion[] = [];
+  private readonly markedScratch: PooledEnemy[] = [];
   private activeCountCache = 0;
 
-  constructor(scene: Phaser.Scene, poolSize = 16) {
+  constructor(scene: Phaser.Scene, poolSize = 18) {
     this.scene = scene;
     for (let i = 0; i < poolSize; i++) {
       const shadow = scene.add.image(0, 0, 'shadow_small').setDepth(4).setVisible(false);
@@ -104,7 +105,8 @@ export class MinionSystem {
 
   /**
    * Detonates all active skeletons in purple necrotic AoE rings!
-   * Returns how many skeletons were detonated.
+   * Deactivates all skeletons BEFORE dealing damage so death-triggered summons
+   * never collide with the detonation loop, and applies diminishing returns per target.
    */
   public detonateAll(
     player: Player,
@@ -112,17 +114,22 @@ export class MinionSystem {
     fx: WeaponFxCallbacks,
     damageMult = 1
   ): number {
-    let blown = 0;
-    const radius = 102;
-    const dmg = Math.round(
-      player.baseDamage * 3.4 * damageMult * player.damageMultiplier
-    );
-
+    const positions: Array<{ x: number; y: number }> = [];
     for (const m of this.pool) {
       if (!m.active) continue;
-      const mx = m.sprite.x;
-      const my = m.sprite.y;
-      blown++;
+      positions.push({ x: m.sprite.x, y: m.sprite.y });
+      this.deactivate(m);
+    }
+
+    const blown = positions.length;
+    if (blown === 0) return 0;
+
+    const radius = 102;
+    const baseDmg = player.baseDamage * 2.6 * damageMult * player.damageMultiplier;
+    const hitCounts = new Map<PooledEnemy, number>();
+
+    for (let i = 0; i < blown; i++) {
+      const { x: mx, y: my } = positions[i];
 
       const ring = this.scene.add
         .circle(mx, my, radius, 0x9d4edd, 0.3)
@@ -136,23 +143,25 @@ export class MinionSystem {
         alpha: 0,
         duration: 260,
         ease: 'Quad.easeOut',
-        onComplete: () => ring.destroy(),
+        onComplete: () => {
+          if (ring.scene) ring.destroy();
+        },
       });
 
       fx.onExplosionSparks(mx, my, 0xc77dff, 14);
       const targets = enemyPool.getEnemiesInRadius(mx, my, radius);
       for (const enemy of targets) {
+        if (!enemy.active) continue;
+        const priorHits = hitCounts.get(enemy) ?? 0;
+        hitCounts.set(enemy, priorHits + 1);
+        const dmg = Math.max(1, Math.round(baseDmg * Math.pow(0.55, priorHits)));
         const a = Math.atan2(enemy.y - my, enemy.x - mx);
         fx.onDamageEnemy(enemy, dmg, a, 280, true);
       }
-
-      this.deactivate(m);
     }
 
-    if (blown > 0) {
-      soundFX.play('corpseBlast');
-      fx.onCameraTrauma(Math.min(0.6, 0.25 + blown * 0.06));
-    }
+    soundFX.play('corpseBlast');
+    fx.onCameraTrauma(Math.min(0.6, 0.25 + blown * 0.06));
     return blown;
   }
 
@@ -166,10 +175,25 @@ export class MinionSystem {
     const dt = delta / 1000;
     const px = player.sprite.x;
     const py = player.sprite.y;
-    const speed = 172;
+    const baseSpeed = Math.max(195, Math.round(player.moveSpeed * 0.96));
     const attackDamage = Math.round(
-      player.baseDamage * 0.78 * minionDamageMult * player.damageMultiplier
+      player.baseDamage * 0.58 * minionDamageMult * player.damageMultiplier
     );
+    const attackCdMs = Math.max(300, Math.round(560 * Math.sqrt(player.cooldownMultiplier)));
+
+    // Pre-collect marked enemies within 420px of the Necromancer (zero-GC scratch buffer)
+    this.markedScratch.length = 0;
+    const activeEnemies = enemyPool.getActiveEnemies();
+    const markRangeSq = 420 * 420;
+    for (let i = 0; i < activeEnemies.length; i++) {
+      const e = activeEnemies[i];
+      if (!e.active || e.markedMs <= 0) continue;
+      const dx = e.x - px;
+      const dy = e.y - py;
+      if (dx * dx + dy * dy <= markRangeSq) {
+        this.markedScratch.push(e);
+      }
+    }
 
     let count = 0;
     for (const m of this.pool) {
@@ -201,10 +225,35 @@ export class MinionSystem {
         );
       }
 
-      // Target nearest enemy near minion or player
-      const target =
-        enemyPool.findNearestEnemy(m.sprite.x, m.sprite.y, 320) ??
-        enemyPool.findNearestEnemy(px, py, 360);
+      // Priority target: marked enemy within 420px of player (+15% sprint speed)
+      let target: PooledEnemy | null = null;
+      let isChasingMarked = false;
+      if (this.markedScratch.length > 0) {
+        let bestDistSq = Infinity;
+        for (let i = 0; i < this.markedScratch.length; i++) {
+          const cand = this.markedScratch[i];
+          if (!cand.active) continue;
+          const dx = cand.x - m.sprite.x;
+          const dy = cand.y - m.sprite.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            target = cand;
+          }
+        }
+        if (target) {
+          isChasingMarked = true;
+        }
+      }
+
+      // Fallback: nearest enemy near minion or player
+      if (!target) {
+        target =
+          enemyPool.findNearestEnemy(m.sprite.x, m.sprite.y, 320) ??
+          enemyPool.findNearestEnemy(px, py, 360);
+      }
+
+      const speed = isChasingMarked ? baseSpeed * 1.15 : baseSpeed;
 
       if (target) {
         const dx = target.x - m.sprite.x;
@@ -220,10 +269,10 @@ export class MinionSystem {
         m.sprite.setFlipX(dx < 0);
 
         if (dist <= attackRange && m.attackCdMs <= 0) {
-          m.attackCdMs = 520;
+          m.attackCdMs = attackCdMs;
           const hitAngle = Math.atan2(dy, dx);
           fx.onExplosionSparks(target.x, target.y, 0xc77dff, 4);
-          fx.onDamageEnemy(target, attackDamage, hitAngle, 95, true);
+          fx.onDamageEnemy(target, attackDamage, hitAngle, 95, false);
         }
       } else {
         // Guard formation orbiting the Necromancer
@@ -235,7 +284,7 @@ export class MinionSystem {
         const dist = Math.hypot(dx, dy);
         if (dist > 6) {
           const inv = 1 / dist;
-          const step = Math.min(dist, speed * 0.9 * dt);
+          const step = Math.min(dist, baseSpeed * 0.9 * dt);
           m.sprite.x += dx * inv * step;
           m.sprite.y += dy * inv * step;
           m.sprite.setFlipX(dx < 0);
@@ -245,10 +294,12 @@ export class MinionSystem {
       m.shadow.setPosition(m.sprite.x, m.sprite.y + 12);
     }
 
+    this.markedScratch.length = 0;
     this.activeCountCache = count;
   }
 
   public destroy(): void {
+    this.markedScratch.length = 0;
     for (const m of this.pool) {
       if (m.sprite.scene) m.sprite.destroy();
       if (m.shadow.scene) m.shadow.destroy();

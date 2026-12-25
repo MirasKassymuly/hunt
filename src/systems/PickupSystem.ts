@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
 import { soundFX } from '../assets/SoundFX';
+import type { EnemyId } from '../config/Enemies';
 
-export type PickupKind = 'xp' | 'xp_large' | 'gold';
+export type PickupKind = 'xp' | 'xp_large' | 'gold' | 'heal_orb' | 'boss_relic';
 
 interface PooledPickup {
   sprite: Phaser.GameObjects.Sprite;
   active: boolean;
   kind: PickupKind;
   value: number;
+  relicBossId?: EnemyId;
   vx: number;
   vy: number;
   magnetized: boolean;
@@ -18,16 +20,19 @@ interface PooledPickup {
 export interface PickupCollectResult {
   xpGained: number;
   goldGained: number;
+  healGained: number;
+  collectedRelics: EnemyId[];
 }
 
 /**
- * Lightweight zero-physics Object Pool for XP gems & gold coins.
- * Gems do NOT use Arcade Physics bodies (high performance with 200+ drops);
+ * Lightweight zero-physics Object Pool for XP gems, gold coins, heal orbs & boss relics.
+ * Pickups do NOT use Arcade Physics bodies (high performance with 200+ drops);
  * they burst outward on spawn and smoothly accelerate into the player once
  * inside the magnet radius, playing rising pitch-shifted chimes on chains.
  */
 export class PickupSystem {
   private readonly pool: PooledPickup[] = [];
+  private readonly collectedRelics: EnemyId[] = [];
   private xpStreak = 0;
   private xpStreakResetMs = 0;
 
@@ -43,6 +48,7 @@ export class PickupSystem {
         active: false,
         kind: 'xp',
         value: 0,
+        relicBossId: undefined,
         vx: 0,
         vy: 0,
         magnetized: false,
@@ -52,13 +58,28 @@ export class PickupSystem {
     }
   }
 
-  public spawn(x: number, y: number, kind: PickupKind, value: number): void {
-    const item = this.pool.find((p) => !p.active);
-    if (!item) return;
+  public spawn(
+    x: number,
+    y: number,
+    kind: PickupKind,
+    value: number,
+    relicBossId?: EnemyId
+  ): void {
+    let item = this.pool.find((p) => !p.active);
+    if (!item) {
+      if (kind === 'heal_orb' || kind === 'boss_relic') {
+        item = this.evictSlotForPriorityDrop();
+        if (!item) return;
+      } else {
+        this.mergeIntoNearest(x, y, kind, value);
+        return;
+      }
+    }
 
     item.active = true;
     item.kind = kind;
     item.value = value;
+    item.relicBossId = kind === 'boss_relic' ? relicBossId : undefined;
     item.magnetized = false;
     item.ageMs = 0;
 
@@ -68,16 +89,98 @@ export class PickupSystem {
     item.vx = Math.cos(angle) * burst;
     item.vy = Math.sin(angle) * burst;
 
-    item.sprite.setPosition(x, y).setVisible(true).setAlpha(1).setScale(1);
+    item.sprite
+      .setPosition(x, y)
+      .setDepth(kind === 'boss_relic' ? 6 : 5)
+      .setVisible(true)
+      .setAlpha(1)
+      .setScale(1);
 
     if (kind === 'gold') {
       item.sprite.play('gold_coin_spin', true);
     } else if (kind === 'xp_large') {
       item.sprite.anims.stop();
       item.sprite.setTexture('xp_gem_large');
+    } else if (kind === 'heal_orb') {
+      item.sprite.anims.stop();
+      item.sprite.setTexture('heal_orb');
+      item.sprite.setScale(1.15);
+    } else if (kind === 'boss_relic') {
+      item.sprite.anims.stop();
+      item.sprite.setTexture('boss_relic');
+      item.sprite.setScale(1.3);
     } else {
       item.sprite.anims.stop();
       item.sprite.setTexture('xp_gem_small');
+    }
+  }
+
+  public magnetizeAll(): void {
+    for (const item of this.pool) {
+      if (item.active) {
+        item.magnetized = true;
+      }
+    }
+  }
+
+  private evictSlotForPriorityDrop(): PooledPickup | undefined {
+    let oldestXp: PooledPickup | undefined;
+    let oldestXpLarge: PooledPickup | undefined;
+    let oldestGold: PooledPickup | undefined;
+
+    for (const p of this.pool) {
+      if (!p.active) return p;
+      if (p.kind === 'xp') {
+        if (!oldestXp || p.ageMs > oldestXp.ageMs) oldestXp = p;
+      } else if (p.kind === 'xp_large') {
+        if (!oldestXpLarge || p.ageMs > oldestXpLarge.ageMs) oldestXpLarge = p;
+      } else if (p.kind === 'gold') {
+        if (!oldestGold || p.ageMs > oldestGold.ageMs) oldestGold = p;
+      }
+    }
+
+    const victim = oldestXp ?? oldestXpLarge ?? oldestGold;
+    if (victim) {
+      victim.sprite.anims.stop();
+    }
+    return victim;
+  }
+
+  private mergeIntoNearest(x: number, y: number, kind: PickupKind, value: number): void {
+    const isGold = kind === 'gold';
+    let bestUnmagnetized: PooledPickup | null = null;
+    let bestUnmagnetizedDistSq = Infinity;
+    let bestAny: PooledPickup | null = null;
+    let bestAnyDistSq = Infinity;
+
+    for (const p of this.pool) {
+      if (!p.active) continue;
+      if (p.kind === 'heal_orb' || p.kind === 'boss_relic') continue;
+      const pIsGold = p.kind === 'gold';
+      if (pIsGold !== isGold) continue;
+
+      const dx = p.sprite.x - x;
+      const dy = p.sprite.y - y;
+      const distSq = dx * dx + dy * dy;
+
+      if (!p.magnetized && distSq < bestUnmagnetizedDistSq) {
+        bestUnmagnetizedDistSq = distSq;
+        bestUnmagnetized = p;
+      }
+      if (distSq < bestAnyDistSq) {
+        bestAnyDistSq = distSq;
+        bestAny = p;
+      }
+    }
+
+    const target = bestUnmagnetized ?? bestAny;
+    if (!target) return;
+
+    target.value += value;
+    if (!isGold && target.value >= 14 && target.kind !== 'xp_large') {
+      target.kind = 'xp_large';
+      target.sprite.anims.stop();
+      target.sprite.setTexture('xp_gem_large');
     }
   }
 
@@ -90,6 +193,8 @@ export class PickupSystem {
     const dt = delta / 1000;
     let xpGained = 0;
     let goldGained = 0;
+    let healGained = 0;
+    this.collectedRelics.length = 0;
 
     if (this.xpStreakResetMs > 0) {
       this.xpStreakResetMs = Math.max(0, this.xpStreakResetMs - delta);
@@ -133,10 +238,24 @@ export class PickupSystem {
         item.sprite.y += bob;
       }
 
+      if (item.kind === 'boss_relic') {
+        item.sprite.setScale(1.3 + Math.sin(item.ageMs * 0.007 + item.bobPhase) * 0.08);
+      } else if (item.kind === 'heal_orb') {
+        item.sprite.setScale(1.15 + Math.sin(item.ageMs * 0.006 + item.bobPhase) * 0.05);
+      }
+
       if (distSq <= collectSq && item.ageMs > 120) {
         if (item.kind === 'gold') {
           goldGained += item.value;
           soundFX.play('coin', { pitchSemitones: Phaser.Math.Between(-1, 3) });
+        } else if (item.kind === 'heal_orb') {
+          healGained += item.value;
+          soundFX.play('heal');
+        } else if (item.kind === 'boss_relic') {
+          if (item.relicBossId) {
+            this.collectedRelics.push(item.relicBossId);
+          }
+          soundFX.play('levelup');
         } else {
           xpGained += item.value;
           const semitones = Math.min(12, this.xpStreak * 0.9);
@@ -146,12 +265,18 @@ export class PickupSystem {
         }
 
         item.active = false;
+        item.relicBossId = undefined;
         item.sprite.anims.stop();
         item.sprite.setVisible(false);
       }
     }
 
-    return { xpGained, goldGained };
+    return {
+      xpGained,
+      goldGained,
+      healGained,
+      collectedRelics: this.collectedRelics,
+    };
   }
 
   public destroy(): void {
@@ -159,5 +284,6 @@ export class PickupSystem {
       if (item.sprite.scene) item.sprite.destroy();
     }
     this.pool.length = 0;
+    this.collectedRelics.length = 0;
   }
 }

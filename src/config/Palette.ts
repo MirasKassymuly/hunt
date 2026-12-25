@@ -55,4 +55,12 @@ export const PALETTE = {
   slimeLime: 0x65d654,
   xpCyan: 0x4cc9f0,
   goldCoin: 0xffd166,
+
+  // Enemy color grammar & threat telegraphs
+  enemyOutline: '#120b18',
+  threatRuby: 0xff2950,
+  threatAmber: 0xff9500,
+  threatSulfur: 0xfff056,
+  threatMagenta: 0xff2ea6,
+  threatBronze: 0xff6a00,
 } as const;
