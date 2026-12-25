@@ -50,8 +50,8 @@ export interface PooledEnemy extends Phaser.Physics.Arcade.Sprite {
   targetX: number;
   targetY: number;
   facingAngle: number;
-  originX: number;
-  originY: number;
+  phaseOriginX: number;
+  phaseOriginY: number;
   auxTimerMs: number;
   cycleCount: number;
   channelDamageTaken: number;
@@ -183,8 +183,8 @@ export class EnemyPool {
       sprite.targetX = 0;
       sprite.targetY = 0;
       sprite.facingAngle = 0;
-      sprite.originX = 0;
-      sprite.originY = 0;
+      sprite.phaseOriginX = 0;
+      sprite.phaseOriginY = 0;
       sprite.auxTimerMs = 0;
       sprite.cycleCount = 0;
       sprite.channelDamageTaken = 0;
@@ -246,8 +246,8 @@ export class EnemyPool {
     enemy.phaseTimerMs = 0;
     enemy.targetX = x;
     enemy.targetY = y;
-    enemy.originX = x;
-    enemy.originY = y;
+    enemy.phaseOriginX = x;
+    enemy.phaseOriginY = y;
     enemy.facingAngle = this.hasPlayerPos
       ? Math.atan2(this.lastPlayerY - y, this.lastPlayerX - x)
       : 0;
@@ -287,6 +287,7 @@ export class EnemyPool {
 
     const body = enemy.body as Phaser.Physics.Arcade.Body;
     body.enable = true;
+    body.reset(x, y);
     body.setCollideWorldBounds(true);
     body.setCircle(def.hitboxRadius, def.hitboxOffsetX, def.hitboxOffsetY);
 
@@ -1234,8 +1235,8 @@ export class EnemyPool {
         body.stop();
         body.enable = false;
 
-        e.originX = e.x;
-        e.originY = e.y;
+        e.phaseOriginX = e.x;
+        e.phaseOriginY = e.y;
 
         // Intercept point along player's velocity vector (0.52s lead), with safe flank offset if stationary
         let tx = px + playerVx * 0.52;
@@ -1257,8 +1258,8 @@ export class EnemyPool {
       e.phaseTimerMs -= delta;
       const progress = Phaser.Math.Clamp(1 - Math.max(0, e.phaseTimerMs) / 650, 0, 1);
       e.setPosition(
-        Phaser.Math.Linear(e.originX, e.targetX, progress),
-        Phaser.Math.Linear(e.originY, e.targetY, progress)
+        Phaser.Math.Linear(e.phaseOriginX, e.targetX, progress),
+        Phaser.Math.Linear(e.phaseOriginY, e.targetY, progress)
       );
 
       // Draw crimson diamond rift telegraph at emerge target
@@ -1296,6 +1297,7 @@ export class EnemyPool {
         e.shadow.setVisible(true);
         const body = e.body as Phaser.Physics.Arcade.Body;
         body.enable = true;
+        body.reset(tx, ty);
 
         e.behaviorPhase = 'lunge';
         e.phaseTimerMs = 220;
@@ -1420,8 +1422,8 @@ export class EnemyPool {
 
       for (let k = 0; k < 3; k++) {
         const a = e.facingAngle + k * stepAngle;
-        const sx = this.clampWorldX(e.originX + Math.cos(a) * CULT_SUMMON_OFFSET);
-        const sy = this.clampWorldY(e.originY + Math.sin(a) * CULT_SUMMON_OFFSET);
+        const sx = this.clampWorldX(e.phaseOriginX + Math.cos(a) * CULT_SUMMON_OFFSET);
+        const sy = this.clampWorldY(e.phaseOriginY + Math.sin(a) * CULT_SUMMON_OFFSET);
 
         this.telegraphGfx.lineStyle(1, 0xff4d6d, 0.3);
         this.telegraphGfx.lineBetween(e.x, e.y, sx, sy);
@@ -1502,8 +1504,8 @@ export class EnemyPool {
 
       e.behaviorPhase = 'windup';
       e.phaseTimerMs = 1100;
-      e.originX = e.x;
-      e.originY = e.y;
+      e.phaseOriginX = e.x;
+      e.phaseOriginY = e.y;
       e.facingAngle = angle;
       if (e.flashMs <= 0) e.setTint(0xe040fb);
     }
@@ -2531,8 +2533,8 @@ export class EnemyPool {
     enemy.targetX = 0;
     enemy.targetY = 0;
     enemy.facingAngle = 0;
-    enemy.originX = 0;
-    enemy.originY = 0;
+    enemy.phaseOriginX = 0;
+    enemy.phaseOriginY = 0;
     enemy.auxTimerMs = 0;
     enemy.cycleCount = 0;
     enemy.channelDamageTaken = 0;
