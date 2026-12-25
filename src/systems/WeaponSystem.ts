@@ -231,7 +231,7 @@ export class WeaponSystem {
     const dmg = Math.round(
       player.baseDamage * 1.15 * (1 + powerLvl * 0.35) * player.damageMultiplier
     );
-    soundFX.play('bolt', { pitchSemitones: -4, volume: 0.9 });
+    soundFX.play('bone', { pitchSemitones: Phaser.Math.Between(-2, 2), volume: 0.95 });
     this.bonePool.spawn(
       x + Math.cos(angle) * 14,
       y + Math.sin(angle) * 14,
@@ -654,6 +654,15 @@ export class WeaponSystem {
     this.bonePool.update(delta, (x, y) => {
       fx.onExplosionSparks(x, y, 0xc77dff, 5);
     });
+    // Spin airborne acid flasks for lively throw feel
+    const spinStep = (delta / 1000) * 10;
+    const flasks = this.flaskPool.group.getChildren() as PooledProjectile[];
+    for (let i = 0; i < flasks.length; i++) {
+      if (flasks[i].active) {
+        flasks[i].rotation += spinStep;
+      }
+    }
+
     this.flaskPool.update(
       delta,
       (x, y) => {

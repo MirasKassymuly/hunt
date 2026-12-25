@@ -3,7 +3,7 @@ import { PALETTE } from '../config/Palette';
 import { UPGRADE_REGISTRY, type UpgradeId } from '../config/Upgrades';
 import { metaProgression } from '../state/MetaProgression';
 import { soundFX } from '../assets/SoundFX';
-import { Player } from '../entities/Player';
+import { Player, type ClassStatusHudBadge } from '../entities/Player';
 import { CameraJuice } from '../systems/CameraJuice';
 import { DamageNumbers } from '../systems/DamageNumbers';
 import { EnemyPool, type PooledEnemy } from '../systems/EnemyPool';
@@ -694,7 +694,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (atk === 'acid_flask') {
-      soundFX.play('bolt', { pitchSemitones: -5, volume: 0.7 });
+      soundFX.play('flaskThrow', { pitchSemitones: Phaser.Math.Between(-2, 2), volume: 0.9 });
       this.weaponSystem.throwAcidFlask(x, y, angle, this.player);
       if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
         this.fireArcaneBoltFan(x, y, angle, false);
@@ -1091,14 +1091,65 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private buildClassStatusBadge(): ClassStatusHudBadge {
+    const id = this.player.heroClass.id;
+    switch (id) {
+      case 'mage': {
+        const cadence = this.player.masteryBonuses.passiveUpgraded ? 4 : 5;
+        const charge = this.player.primaryShotCount % cadence;
+        const ready = charge === cadence - 1;
+        return {
+          text: ready ? '★ РЕЗОНАНС: ГОТОВ (x2)!' : `РЕЗОНАНС: ${charge} / ${cadence}`,
+          color: ready ? '#ffe066' : '#7cf0ff',
+          borderColor: ready ? 0xffd166 : 0x6ce8ff,
+        };
+      }
+      case 'knight': {
+        const pct = Math.round(this.player.damageReduction * 100);
+        return {
+          text: `БРОНЯ: -${pct}% УРОНА  •  ШИПЫ`,
+          color: '#ff8fa3',
+          borderColor: 0xff5c7a,
+        };
+      }
+      case 'ranger': {
+        const f = this.player.getFrenzyInfo();
+        return {
+          text: f.stacks > 0 ? `ХИЩНИК: x${f.stacks} (+${f.bonusPct}% СКР)` : 'ХИЩНИК: КРИТЫ УСКОРЯЮТ',
+          color: f.stacks > 0 ? '#a6ff96' : '#85b88c',
+          borderColor: f.stacks > 0 ? 0x6bf28f : 0x3f6e49,
+        };
+      }
+      case 'vampire': {
+        const bonusPct = Math.round((this.weaponSystem.getVampireLowHpDamageMult(this.player) - 1) * 100);
+        return {
+          text: bonusPct > 0 ? `ЖАЖДА КРОВИ: +${bonusPct}% УРОНА` : 'ЖАЖДА КРОВИ: ВАМПИРИЗМ',
+          color: bonusPct >= 20 ? '#ff4d6d' : '#f0a6b3',
+          borderColor: bonusPct >= 20 ? 0xff2a4b : 0x8a2838,
+        };
+      }
+      case 'necromancer': {
+        const cur = this.minionSystem.activeCount;
+        const max = this.weaponSystem.getNecroMaxMinions(this.player);
+        const full = cur >= max && max > 0;
+        return {
+          text: full ? `СКЕЛЕТЫ: ${cur}/${max} (ВЗРЫВ НА E!)` : `СКЕЛЕТЫ: ${cur} / ${max}`,
+          color: full ? '#ffe066' : '#df73ff',
+          borderColor: full ? 0xffd166 : 0xc77dff,
+        };
+      }
+      case 'alchemist': {
+        const pools = this.hazardZones.activeCount;
+        return {
+          text: pools > 0 ? `КИСЛОТНЫЕ ЛУЖИ: ${pools} (АКТИВНЫ)` : 'КИСЛОТА: БРОСАЙ СКЛЯНКИ',
+          color: pools > 0 ? '#a2ff54' : '#8fb87a',
+          borderColor: pools > 0 ? 0xa2ff54 : 0x456e35,
+        };
+      }
+    }
+  }
+
   private pushHudSnapshot(): void {
-    const minions =
-      this.player.heroClass.id === 'necromancer'
-        ? {
-            active: this.minionSystem.activeCount,
-            max: this.weaponSystem.getNecroMaxMinions(this.player),
-          }
-        : null;
     const snap = this.player.getHudSnapshot(
       this.waveDirector.elapsedSeconds,
       this.paused,
@@ -1109,7 +1160,7 @@ export class GameScene extends Phaser.Scene {
       ),
       this.weaponSystem.getHudSpells(),
       this.ultimateSystem.getHudSnapshot(this.player),
-      minions
+      this.buildClassStatusBadge()
     );
     this.events.emit(HUD_UPDATE_EVENT, snap);
   }

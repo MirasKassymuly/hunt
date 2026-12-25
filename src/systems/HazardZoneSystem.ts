@@ -44,6 +44,14 @@ export class HazardZoneSystem {
     }
   }
 
+  public get activeCount(): number {
+    let count = 0;
+    for (let i = 0; i < this.zones.length; i++) {
+      if (this.zones[i].active) count++;
+    }
+    return count;
+  }
+
   public spawnAcidPool(
     x: number,
     y: number,

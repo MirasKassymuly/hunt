@@ -22,8 +22,8 @@ export class HudScene extends Phaser.Scene {
   private dashLabel!: Phaser.GameObjects.Text;
   private ultBarFill!: Phaser.GameObjects.Rectangle;
   private ultLabel!: Phaser.GameObjects.Text;
-  private minionBadgeBg!: Phaser.GameObjects.Rectangle;
-  private minionBadgeText!: Phaser.GameObjects.Text;
+  private classBadgeBg!: Phaser.GameObjects.Rectangle;
+  private classBadgeText!: Phaser.GameObjects.Text;
 
   private timerText!: Phaser.GameObjects.Text;
   private killsText!: Phaser.GameObjects.Text;
@@ -205,18 +205,18 @@ export class HudScene extends Phaser.Scene {
       this.spellSlots.push({ bg, icon, lvlText });
     }
 
-    // Minion counter badge (visible for Necromancer)
-    this.minionBadgeBg = this.add
-      .rectangle(padX + 74, topY + 194, 146, 22, 0x1a0e29, 0.86)
-      .setStrokeStyle(1, 0xc77dff, 0.9)
+    // Unified live Class Passive status badge (shown for all 6 classes)
+    this.classBadgeBg = this.add
+      .rectangle(padX + 110, topY + 194, 218, 22, 0x130e21, 0.86)
+      .setStrokeStyle(1, 0x6ce8ff, 0.9)
       .setDepth(10)
       .setVisible(false);
-    this.minionBadgeText = this.add
-      .text(padX + 74, topY + 194, 'СКЕЛЕТЫ: 0 / 6', {
+    this.classBadgeText = this.add
+      .text(padX + 110, topY + 194, '', {
         fontFamily: 'monospace',
-        fontSize: '11px',
+        fontSize: '10px',
         fontStyle: 'bold',
-        color: '#df73ff',
+        color: '#f0e6ff',
       })
       .setOrigin(0.5)
       .setDepth(11)
@@ -577,15 +577,18 @@ export class HudScene extends Phaser.Scene {
       }
     }
 
-    // Minion counter badge
-    if (snap.minions) {
-      this.minionBadgeBg.setVisible(true);
-      this.minionBadgeText
-        .setText(`СКЕЛЕТЫ: ${snap.minions.active} / ${snap.minions.max}`)
+    // Unified Class Passive status badge
+    if (snap.classStatus) {
+      this.classBadgeBg
+        .setVisible(true)
+        .setStrokeStyle(1, snap.classStatus.borderColor, 0.92);
+      this.classBadgeText
+        .setText(snap.classStatus.text)
+        .setColor(snap.classStatus.color)
         .setVisible(true);
     } else {
-      this.minionBadgeBg.setVisible(false);
-      this.minionBadgeText.setVisible(false);
+      this.classBadgeBg.setVisible(false);
+      this.classBadgeText.setVisible(false);
     }
 
     // Pause dim

@@ -35,7 +35,9 @@ export type SfxName =
   | 'heal'
   | 'summon'
   | 'flask'
-  | 'corpseBlast';
+  | 'corpseBlast'
+  | 'bone'
+  | 'flaskThrow';
 
 interface SfxOptions {
   pitchSemitones?: number;
@@ -446,6 +448,28 @@ class SoundFXManager {
           freqEnd: 48 * pitchMult,
           duration: 0.3,
           gain: 0.16 * vol,
+        });
+        break;
+
+      case 'bone':
+        this.playTone(ctx, {
+          type: 'square',
+          freqStart: 320 * pitchMult,
+          freqEnd: 135 * pitchMult,
+          duration: 0.075,
+          gain: 0.085 * vol,
+        });
+        this.playNoise(ctx, { duration: 0.04, gain: 0.055 * vol, highpass: 1900 });
+        break;
+
+      case 'flaskThrow':
+        this.playNoise(ctx, { duration: 0.09, gain: 0.085 * vol, highpass: 1300 });
+        this.playTone(ctx, {
+          type: 'sine',
+          freqStart: 340 * pitchMult,
+          freqEnd: 560 * pitchMult,
+          duration: 0.08,
+          gain: 0.06 * vol,
         });
         break;
     }

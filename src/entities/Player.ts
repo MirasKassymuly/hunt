@@ -14,6 +14,12 @@ import type { ActiveSpellHudItem } from '../systems/WeaponSystem';
 
 export type AimMode = 'manual' | 'auto';
 
+export interface ClassStatusHudBadge {
+  text: string;
+  color: string;
+  borderColor: number;
+}
+
 export interface PlayerHudSnapshot {
   heroName: string;
   styleName: string;
@@ -33,7 +39,7 @@ export interface PlayerHudSnapshot {
   boss: BossHudInfo | null;
   spells: ActiveSpellHudItem[];
   ultimate: UltimateHudSnapshot;
-  minions: { active: number; max: number } | null;
+  classStatus: ClassStatusHudBadge | null;
 }
 
 export class Player {
@@ -205,6 +211,13 @@ export class Player {
     return this.isDashing || this.hurtInvulnMs > 0 || this.ultInvulnerable;
   }
 
+  public getFrenzyInfo(): { stacks: number; bonusPct: number } {
+    return {
+      stacks: this.frenzyStacks,
+      bonusPct: Math.round(this.frenzyStacks * this.frenzyBonusPerStack * 100),
+    };
+  }
+
   public triggerPredatorFrenzy(bonusPerStack: number, durationMs: number): void {
     this.frenzyBonusPerStack = bonusPerStack;
     this.frenzyStacks = Math.min(3, this.frenzyStacks + 1);
@@ -267,7 +280,7 @@ export class Player {
     boss: BossHudInfo | null,
     spells: ActiveSpellHudItem[],
     ultimate: UltimateHudSnapshot,
-    minions: { active: number; max: number } | null = null
+    classStatus: ClassStatusHudBadge | null = null
   ): PlayerHudSnapshot {
     const ratio =
       this.dashCooldownRemainingMs <= 0
@@ -292,7 +305,7 @@ export class Player {
       boss,
       spells,
       ultimate,
-      minions,
+      classStatus,
     };
   }
 

@@ -4,6 +4,7 @@ import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
   getClassMasteryXpRequired,
+  getHeroStyle,
   type HeroClassId,
 } from '../config/Classes';
 import {
@@ -57,9 +58,11 @@ export class MenuScene extends Phaser.Scene {
     }
   >();
 
+  private inspPreviewFrame!: Phaser.GameObjects.Rectangle;
   private inspPreview!: Phaser.GameObjects.Sprite;
   private inspName!: Phaser.GameObjects.Text;
   private inspRole!: Phaser.GameObjects.Text;
+  private startBtnLabel!: Phaser.GameObjects.Text;
   private inspMasteryLbl!: Phaser.GameObjects.Text;
   private inspMasteryFill!: Phaser.GameObjects.Rectangle;
   private inspPerks!: Phaser.GameObjects.Text;
@@ -347,7 +350,7 @@ export class MenuScene extends Phaser.Scene {
       .setStrokeStyle(1, 0x3f3459);
     this.heroesContainer.add(rightBg);
 
-    const previewFrame = this.add
+    this.inspPreviewFrame = this.add
       .rectangle(454, 178, 66, 66, 0x0d0a17)
       .setStrokeStyle(2, 0x6ce8ff);
     this.inspPreview = this.add.sprite(454, 178, 'mage_0').setScale(1.75);
@@ -416,7 +419,7 @@ export class MenuScene extends Phaser.Scene {
     });
 
     this.heroesContainer.add([
-      previewFrame,
+      this.inspPreviewFrame,
       this.inspPreview,
       this.inspName,
       this.inspRole,
@@ -579,15 +582,15 @@ export class MenuScene extends Phaser.Scene {
 
   private buildFooter(): void {
     const startBtn = this.add
-      .rectangle(480, 498, 300, 44, 0x3b2463)
+      .rectangle(480, 498, 420, 44, 0x3b2463)
       .setStrokeStyle(2, 0x7cf0ff)
       .setDepth(10)
       .setInteractive({ useHandCursor: true });
 
-    const startLabel = this.add
+    this.startBtnLabel = this.add
       .text(480, 498, 'ВОЙТИ В СКЛЕП  [ENTER]', {
         fontFamily: 'monospace',
-        fontSize: '16px',
+        fontSize: '14px',
         fontStyle: 'bold',
         color: '#ffffff',
         stroke: '#08060d',
@@ -598,11 +601,11 @@ export class MenuScene extends Phaser.Scene {
 
     startBtn.on('pointerover', () => {
       startBtn.setFillStyle(0x52348a);
-      startLabel.setColor('#7cf0ff');
+      this.startBtnLabel.setColor('#7cf0ff');
     });
     startBtn.on('pointerout', () => {
       startBtn.setFillStyle(0x3b2463);
-      startLabel.setColor('#ffffff');
+      this.startBtnLabel.setColor('#ffffff');
     });
     startBtn.on('pointerdown', () => this.startRun());
 
@@ -701,6 +704,7 @@ export class MenuScene extends Phaser.Scene {
     const fSelected = save.selectedClass === this.focusedClassId;
     const fActiveStyleId = metaProgression.getSelectedStyleId(this.focusedClassId);
 
+    this.inspPreviewFrame.setStrokeStyle(2, fDef.accentColor);
     this.inspPreview.setTexture(fDef.idleTexture);
     if (fDef.implemented) {
       this.inspPreview.clearTint();
@@ -710,8 +714,31 @@ export class MenuScene extends Phaser.Scene {
       this.inspPreview.setTint(0x5a4f70);
     }
 
+    // Dynamic unlock progress text
+    let unlockStatus = fDef.unlockRule.label;
+    if (!fUnlocked) {
+      const rule = fDef.unlockRule;
+      if (rule.type === 'kills_or_gold') {
+        unlockStatus = `Убийств ${save.stats.totalKills}/${rule.totalKills} или ${rule.goldCost}g`;
+      } else if (rule.type === 'boss_or_gold') {
+        unlockStatus = `Боссов ${save.stats.bossKills}/${rule.bossKills} или ${rule.goldCost}g`;
+      } else if (rule.type === 'level_or_gold') {
+        unlockStatus = `Ур. ${save.metaLevel}/${rule.metaLevel} или ${rule.goldCost}g`;
+      }
+    }
+
     this.inspName.setText(fDef.name.toUpperCase());
-    this.inspRole.setText(`${fDef.roleTitle}  •  ${fDef.unlockRule.label}`);
+    this.inspRole.setText(`${fDef.roleTitle}  •  ${unlockStatus}`);
+
+    // Update footer start button with active hero & style
+    const activeHero = HERO_CLASSES[save.selectedClass];
+    const activeStyle = getHeroStyle(
+      save.selectedClass,
+      metaProgression.getSelectedStyleId(save.selectedClass)
+    );
+    this.startBtnLabel.setText(
+      `В БОЙ: ${activeHero.name.toUpperCase()} (${activeStyle.name})  [ENTER]`
+    );
 
     const mReq = getClassMasteryXpRequired(fMastery.level);
     const isMaxMastery = fMastery.level >= CLASS_MASTERY_MAX_LEVEL;
