@@ -32,7 +32,10 @@ export type SfxName =
   | 'bow'
   | 'claw'
   | 'swarm'
-  | 'heal';
+  | 'heal'
+  | 'summon'
+  | 'flask'
+  | 'corpseBlast';
 
 interface SfxOptions {
   pitchSemitones?: number;
@@ -410,6 +413,39 @@ class SoundFXManager {
           freqEnd: 820 * pitchMult,
           duration: 0.11,
           gain: 0.08 * vol,
+        });
+        break;
+
+      case 'summon':
+        this.playTone(ctx, {
+          type: 'triangle',
+          freqStart: 180 * pitchMult,
+          freqEnd: 460 * pitchMult,
+          duration: 0.18,
+          gain: 0.12 * vol,
+        });
+        this.playNoise(ctx, { duration: 0.12, gain: 0.07 * vol, highpass: 900 });
+        break;
+
+      case 'flask':
+        this.playNoise(ctx, { duration: 0.14, gain: 0.12 * vol, highpass: 2100 });
+        this.playTone(ctx, {
+          type: 'sine',
+          freqStart: 720 * pitchMult,
+          freqEnd: 260 * pitchMult,
+          duration: 0.11,
+          gain: 0.08 * vol,
+        });
+        break;
+
+      case 'corpseBlast':
+        this.playNoise(ctx, { duration: 0.25, gain: 0.17 * vol, highpass: 350 });
+        this.playTone(ctx, {
+          type: 'sawtooth',
+          freqStart: 240 * pitchMult,
+          freqEnd: 48 * pitchMult,
+          duration: 0.3,
+          gain: 0.16 * vol,
         });
         break;
     }

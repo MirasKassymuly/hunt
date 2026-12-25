@@ -12,7 +12,13 @@ export type ClassUpgradeId =
   | 'cls_ranger_frenzy'
   | 'cls_vampire_fangs'
   | 'cls_vampire_fury'
-  | 'cls_vampire_swarm';
+  | 'cls_vampire_swarm'
+  | 'cls_necro_horde'
+  | 'cls_necro_power'
+  | 'cls_necro_legion'
+  | 'cls_alch_acid'
+  | 'cls_alch_duration'
+  | 'cls_alch_barrage';
 
 export interface ClassUpgradeDefinition {
   id: ClassUpgradeId;
@@ -37,6 +43,12 @@ export const CLASS_UPGRADE_IDS: ClassUpgradeId[] = [
   'cls_vampire_fangs',
   'cls_vampire_fury',
   'cls_vampire_swarm',
+  'cls_necro_horde',
+  'cls_necro_power',
+  'cls_necro_legion',
+  'cls_alch_acid',
+  'cls_alch_duration',
+  'cls_alch_barrage',
 ];
 
 export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
@@ -152,6 +164,64 @@ export const CLASS_UPGRADES: Record<ClassUpgradeId, ClassUpgradeDefinition> = {
     accentColor: 0xffd166,
     maxLevel: 3,
     getDescription: () => 'Ульта «Кровавый рой»: -18% откат и +0.4с длительности роя',
+  },
+
+  // Necromancer exclusives
+  cls_necro_horde: {
+    id: 'cls_necro_horde',
+    classId: 'necromancer',
+    name: 'Владыка праха',
+    iconKey: 'icon_orbital_blades',
+    accentColor: 0xc77dff,
+    maxLevel: 3,
+    getDescription: () => '+2 к лимиту скелетов-миньонов и +8% к шансу Жатвы душ',
+  },
+  cls_necro_power: {
+    id: 'cls_necro_power',
+    classId: 'necromancer',
+    name: 'Костяная ярость',
+    iconKey: 'icon_might',
+    accentColor: 0xdf73ff,
+    maxLevel: 3,
+    getDescription: () => '+35% к урону скелетов-миньонов и костяных зарядов',
+  },
+  cls_necro_legion: {
+    id: 'cls_necro_legion',
+    classId: 'necromancer',
+    name: 'Ритуал гибели',
+    iconKey: 'icon_fireball',
+    accentColor: 0xffd166,
+    maxLevel: 3,
+    getDescription: () => 'Ульта «Зов легиона»: -18% откат и +40% урона взрыва костей',
+  },
+
+  // Alchemist exclusives
+  cls_alch_acid: {
+    id: 'cls_alch_acid',
+    classId: 'alchemist',
+    name: 'Едкая формула',
+    iconKey: 'icon_frost_ring',
+    accentColor: 0xa2ff54,
+    maxLevel: 3,
+    getDescription: () => 'Кислотные лужи: +30% к урону и +14px к радиусу разлива',
+  },
+  cls_alch_duration: {
+    id: 'cls_alch_duration',
+    classId: 'alchemist',
+    name: 'Вязкий яд',
+    iconKey: 'icon_magnet',
+    accentColor: 0x6bf28f,
+    maxLevel: 3,
+    getDescription: () => '+1.2с к времени жизни луж и +12% уязвимости врагов в кислоте',
+  },
+  cls_alch_barrage: {
+    id: 'cls_alch_barrage',
+    classId: 'alchemist',
+    name: 'Чумной шторм',
+    iconKey: 'icon_fireball',
+    accentColor: 0xffd166,
+    maxLevel: 3,
+    getDescription: () => 'Ульта «Залп чумных колб»: -18% откат и +2 дополнительные колбы',
   },
 };
 

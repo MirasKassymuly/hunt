@@ -88,7 +88,8 @@ export class ProjectilePool {
 
   public update(
     delta: number,
-    onBoundaryHit?: (x: number, y: number) => void
+    onBoundaryHit?: (x: number, y: number) => void,
+    onExpire?: (x: number, y: number, proj: PooledProjectile) => void
   ): void {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const proj = this.active[i];
@@ -101,12 +102,16 @@ export class ProjectilePool {
       const hitWall = !this.worldBounds.contains(proj.x, proj.y);
 
       if (proj.lifeMs <= 0 || hitWall) {
-        if (hitWall && onBoundaryHit) {
-          onBoundaryHit(proj.x, proj.y);
-        }
+        const px = proj.x;
+        const py = proj.y;
         this.active.splice(i, 1);
         this.deactivate(proj);
         this.inactive.push(proj);
+        if (hitWall && onBoundaryHit) {
+          onBoundaryHit(px, py);
+        } else if (!hitWall && onExpire) {
+          onExpire(px, py, proj);
+        }
       }
     }
   }

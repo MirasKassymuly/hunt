@@ -7,6 +7,8 @@ import { Player } from '../entities/Player';
 import { CameraJuice } from '../systems/CameraJuice';
 import { DamageNumbers } from '../systems/DamageNumbers';
 import { EnemyPool, type PooledEnemy } from '../systems/EnemyPool';
+import { HazardZoneSystem } from '../systems/HazardZoneSystem';
+import { MinionSystem } from '../systems/MinionSystem';
 import { PickupSystem } from '../systems/PickupSystem';
 import { ProjectilePool, type PooledProjectile } from '../systems/ProjectilePool';
 import { UltimateSystem } from '../systems/UltimateSystem';
@@ -39,6 +41,8 @@ export class GameScene extends Phaser.Scene {
   private waveDirector!: WaveDirector;
   private weaponSystem!: WeaponSystem;
   private ultimateSystem!: UltimateSystem;
+  private minionSystem!: MinionSystem;
+  private hazardZones!: HazardZoneSystem;
 
   private sparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private dashDustEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -131,6 +135,19 @@ export class GameScene extends Phaser.Scene {
       this.player.weaponStyle.startingSpell
     );
     this.ultimateSystem = new UltimateSystem(this);
+    this.minionSystem = new MinionSystem(this, 16);
+    this.hazardZones = new HazardZoneSystem(this, 20);
+
+    // Necromancer enters the crypt with 1 loyal skeleton bodyguard right away
+    if (selectedClass === 'necromancer') {
+      this.minionSystem.spawnMinion(
+        ARENA_WIDTH / 2 + 44,
+        ARENA_HEIGHT / 2,
+        this.weaponSystem.getNecroMaxMinions(this.player),
+        24000,
+        false
+      );
+    }
 
     // Zero-GC particle emitters
     this.sparkEmitter = this.add
@@ -216,6 +233,32 @@ export class GameScene extends Phaser.Scene {
       this.weaponSystem.daggerPool.release(dagger);
     });
 
+    this.physics.add.overlap(this.weaponSystem.bonePool.group, this.pillars, (projObj) => {
+      const bone = projObj as PooledProjectile;
+      if (!bone.active) return;
+      this.hitBloodEmitter.setParticleTint(0xc77dff);
+      this.hitBloodEmitter.explode(5, bone.x, bone.y);
+      this.weaponSystem.bonePool.release(bone);
+    });
+
+    this.physics.add.overlap(this.weaponSystem.flaskPool.group, this.pillars, (projObj) => {
+      const flask = projObj as PooledProjectile;
+      if (!flask.active) return;
+      const fx = flask.x;
+      const fy = flask.y;
+      const dmg = flask.damage;
+      this.weaponSystem.flaskPool.release(flask);
+      this.weaponSystem.shatterAcidFlaskAt(
+        fx,
+        fy,
+        dmg,
+        this.hazardZones,
+        this.player,
+        this.enemyPool,
+        this.getWeaponFxCallbacks()
+      );
+    });
+
     this.physics.add.overlap(this.enemySpitPool.group, this.pillars, (projObj) => {
       const spit = projObj as PooledProjectile;
       if (!spit.active) return;
@@ -282,6 +325,51 @@ export class GameScene extends Phaser.Scene {
         } else {
           this.weaponSystem.daggerPool.release(dagger);
         }
+      }
+    );
+
+    // Necromancer bone bolts vs enemies
+    this.physics.add.overlap(
+      this.weaponSystem.bonePool.group,
+      this.enemyPool.group,
+      (projObj, enemyObj) => {
+        const bone = projObj as PooledProjectile;
+        const enemy = enemyObj as PooledEnemy;
+        if (!bone.active || !enemy.active) return;
+        if (bone.hitTargets.has(enemy)) return;
+        bone.hitTargets.add(enemy);
+        this.hitBloodEmitter.setParticleTint(0xc77dff);
+        this.hitBloodEmitter.explode(6, bone.x, bone.y);
+        this.applyCombatDamage(enemy, bone.damage, bone.rotation, 165, true, false);
+        if (bone.pierceLeft > 0) {
+          bone.pierceLeft--;
+        } else {
+          this.weaponSystem.bonePool.release(bone);
+        }
+      }
+    );
+
+    // Alchemist acid flasks vs enemies (shatter into toxic pool!)
+    this.physics.add.overlap(
+      this.weaponSystem.flaskPool.group,
+      this.enemyPool.group,
+      (projObj, enemyObj) => {
+        const flask = projObj as PooledProjectile;
+        const enemy = enemyObj as PooledEnemy;
+        if (!flask.active || !enemy.active) return;
+        const fx = flask.x;
+        const fy = flask.y;
+        const dmg = flask.damage;
+        this.weaponSystem.flaskPool.release(flask);
+        this.weaponSystem.shatterAcidFlaskAt(
+          fx,
+          fy,
+          dmg,
+          this.hazardZones,
+          this.player,
+          this.enemyPool,
+          this.getWeaponFxCallbacks()
+        );
       }
     );
 
@@ -372,6 +460,8 @@ export class GameScene extends Phaser.Scene {
       this.damageNumbers.destroy();
       this.weaponSystem.destroy();
       this.ultimateSystem.destroy();
+      this.minionSystem.destroy();
+      this.hazardZones.destroy();
       this.player.destroy();
     });
   }
@@ -444,10 +534,25 @@ export class GameScene extends Phaser.Scene {
       },
     });
 
-    // Autonomous spells & Active Ultimate updates
+    // Autonomous spells, Active Ultimate, Minions & Acid Zones
     const fx = this.getWeaponFxCallbacks();
-    this.weaponSystem.update(clampedDelta, this.player, aimAngle, this.enemyPool, fx);
+    this.weaponSystem.update(
+      clampedDelta,
+      this.player,
+      aimAngle,
+      this.enemyPool,
+      this.hazardZones,
+      fx
+    );
     this.ultimateSystem.update(clampedDelta, this.player, this.weaponSystem, this.enemyPool, fx);
+    this.minionSystem.update(
+      clampedDelta,
+      this.player,
+      this.enemyPool,
+      fx,
+      this.weaponSystem.getNecroMinionDamageMult()
+    );
+    this.hazardZones.update(clampedDelta, this.enemyPool, fx);
 
     // Endless Wave Director
     const spawns = this.waveDirector.update(
@@ -529,6 +634,7 @@ export class GameScene extends Phaser.Scene {
       this.lastAimAngle,
       this.weaponSystem,
       this.enemyPool,
+      this.minionSystem,
       this.getWeaponFxCallbacks()
     );
   }
@@ -573,6 +679,23 @@ export class GameScene extends Phaser.Scene {
 
     if (atk === 'blood_daggers') {
       this.weaponSystem.fireBloodDaggers(x, y, angle, this.player);
+      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
+        this.fireArcaneBoltFan(x, y, angle, false);
+      }
+      return;
+    }
+
+    if (atk === 'bone_bolt') {
+      this.weaponSystem.fireBoneBolt(x, y, angle, this.player);
+      if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
+        this.fireArcaneBoltFan(x, y, angle, false);
+      }
+      return;
+    }
+
+    if (atk === 'acid_flask') {
+      soundFX.play('bolt', { pitchSemitones: -5, volume: 0.7 });
+      this.weaponSystem.throwAcidFlask(x, y, angle, this.player);
       if (this.weaponSystem.spellLevels.arcane_bolt > 0) {
         this.fireArcaneBoltFan(x, y, angle, false);
       }
@@ -750,9 +873,10 @@ export class GameScene extends Phaser.Scene {
 
     const isCrit = forceCrit || (allowCrit && Math.random() < this.player.critChance);
     const vampMult = this.weaponSystem.getVampireLowHpDamageMult(this.player);
+    const acidVuln = enemy.acidVulnMult;
     const dmg = Math.max(
       1,
-      Math.round(baseDamage * vampMult * (isCrit ? this.player.critMultiplier : 1))
+      Math.round(baseDamage * vampMult * acidVuln * (isCrit ? this.player.critMultiplier : 1))
     );
 
     const ex = enemy.x;
@@ -830,6 +954,25 @@ export class GameScene extends Phaser.Scene {
       const killCadence = this.player.masteryBonuses.passiveUpgraded ? 3 : 4;
       if (this.player.kills % killCadence === 0) {
         this.triggerVampireLifesteal();
+      }
+    }
+
+    // Necromancer passive: Soul Harvest chance to raise a skeleton minion from slain enemy
+    if (this.player.heroClass.id === 'necromancer') {
+      const chance = isBoss ? 1 : this.weaponSystem.getNecroSummonChance(this.player);
+      if (Math.random() < chance) {
+        const raised = this.minionSystem.spawnMinion(
+          x,
+          y,
+          this.weaponSystem.getNecroMaxMinions(this.player),
+          22000,
+          false
+        );
+        if (raised) {
+          soundFX.play('summon', { pitchSemitones: Phaser.Math.Between(-2, 3), volume: 0.75 });
+          this.hitBloodEmitter.setParticleTint(0xc77dff);
+          this.hitBloodEmitter.explode(8, x, y);
+        }
       }
     }
 
@@ -949,6 +1092,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   private pushHudSnapshot(): void {
+    const minions =
+      this.player.heroClass.id === 'necromancer'
+        ? {
+            active: this.minionSystem.activeCount,
+            max: this.weaponSystem.getNecroMaxMinions(this.player),
+          }
+        : null;
     const snap = this.player.getHudSnapshot(
       this.waveDirector.elapsedSeconds,
       this.paused,
@@ -958,7 +1108,8 @@ export class GameScene extends Phaser.Scene {
         this.player.sprite.y
       ),
       this.weaponSystem.getHudSpells(),
-      this.ultimateSystem.getHudSnapshot(this.player)
+      this.ultimateSystem.getHudSnapshot(this.player),
+      minions
     );
     this.events.emit(HUD_UPDATE_EVENT, snap);
   }

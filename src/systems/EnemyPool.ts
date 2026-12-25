@@ -21,6 +21,8 @@ export interface PooledEnemy extends Phaser.Physics.Arcade.Sprite {
   flashMs: number;
   slowMs: number;
   slowFactor: number;
+  acidMs: number;
+  acidVulnMult: number;
   aiTickOffset: number;
   actionTimerMs: number;
   // Special behavior states
@@ -95,6 +97,8 @@ export class EnemyPool {
     enemy.flashMs = 0;
     enemy.slowMs = 0;
     enemy.slowFactor = 1;
+    enemy.acidMs = 0;
+    enemy.acidVulnMult = 1;
     enemy.behaviorPhase = 'chase';
     enemy.phaseTimerMs = 0;
     enemy.actionTimerMs = def.attackCooldownMs
@@ -179,6 +183,18 @@ export class EnemyPool {
     enemy.slowMs = Math.max(enemy.slowMs, durationMs);
   }
 
+  public applyAcid(
+    enemy: PooledEnemy,
+    vulnMult: number,
+    slowFactor: number,
+    durationMs: number
+  ): void {
+    if (!enemy.active) return;
+    enemy.acidVulnMult = Math.max(enemy.acidVulnMult, vulnMult);
+    enemy.acidMs = Math.max(enemy.acidMs, durationMs);
+    this.applySlow(enemy, slowFactor, durationMs);
+  }
+
   public getEnemiesInRadius(x: number, y: number, radius: number): PooledEnemy[] {
     const res: PooledEnemy[] = [];
     const rSq = radius * radius;
@@ -253,26 +269,36 @@ export class EnemyPool {
         continue;
       }
 
-      // White flash & frost slow tint
+      // White flash, acid corrosion & frost slow tint
       if (e.slowMs > 0) {
         e.slowMs = Math.max(0, e.slowMs - delta);
         if (e.slowMs === 0) {
           e.slowFactor = 1;
         }
       }
+      if (e.acidMs > 0) {
+        e.acidMs = Math.max(0, e.acidMs - delta);
+        if (e.acidMs === 0) {
+          e.acidVulnMult = 1;
+        }
+      }
 
       if (e.flashMs > 0) {
         e.flashMs -= delta;
         if (e.flashMs <= 0) {
-          if (e.slowMs > 0) {
+          if (e.acidMs > 0) {
+            e.setTint(0xa2ff54);
+          } else if (e.slowMs > 0) {
             e.setTint(0x7ae7ff);
           } else {
             e.clearTint();
           }
         }
+      } else if (e.acidMs > 0 && e.behaviorPhase === 'chase') {
+        e.setTint(0xa2ff54);
       } else if (e.slowMs > 0 && e.behaviorPhase === 'chase') {
         e.setTint(0x7ae7ff);
-      } else if (e.slowMs === 0 && e.behaviorPhase === 'chase' && e.isTinted) {
+      } else if (e.slowMs === 0 && e.acidMs === 0 && e.behaviorPhase === 'chase' && e.isTinted) {
         e.clearTint();
       }
 
@@ -534,6 +560,8 @@ export class EnemyPool {
     enemy.flashMs = 0;
     enemy.slowMs = 0;
     enemy.slowFactor = 1;
+    enemy.acidMs = 0;
+    enemy.acidVulnMult = 1;
     const body = enemy.body as Phaser.Physics.Arcade.Body;
     body.stop();
     body.enable = false;

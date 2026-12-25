@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { soundFX } from '../assets/SoundFX';
 import type { Player } from '../entities/Player';
 import type { EnemyPool } from './EnemyPool';
+import type { MinionSystem } from './MinionSystem';
 import type { WeaponFxCallbacks, WeaponSystem } from './WeaponSystem';
 
 export interface UltimateHudSnapshot {
@@ -60,6 +61,7 @@ export class UltimateSystem {
     aimAngle: number,
     weaponSystem: WeaponSystem,
     enemyPool: EnemyPool,
+    minionSystem: MinionSystem,
     fx: WeaponFxCallbacks
   ): boolean {
     if (this.cooldownRemainingMs > 0 || this.activeTimerMs > 0) return false;
@@ -124,6 +126,30 @@ export class UltimateSystem {
       soundFX.play('swarm', { volume: 1.15 });
       fx.onCameraTrauma(0.24);
       fx.onExplosionSparks(player.sprite.x, player.sprite.y, 0xe63946, 18);
+      return true;
+    }
+
+    if (classId === 'necromancer') {
+      const legLvl = weaponSystem.getClassUpgradeLevel('cls_necro_legion');
+      const cd = Math.max(
+        3500,
+        Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.82, legLvl))
+      );
+      this.lastCooldownDurationMs = cd;
+      this.cooldownRemainingMs = cd;
+      this.castNecroLegion(player, legLvl, weaponSystem, enemyPool, minionSystem, fx);
+      return true;
+    }
+
+    if (classId === 'alchemist') {
+      const barLvl = weaponSystem.getClassUpgradeLevel('cls_alch_barrage');
+      const cd = Math.max(
+        3000,
+        Math.round(baseCd * player.cooldownMultiplier * masteryMult * Math.pow(0.82, barLvl))
+      );
+      this.lastCooldownDurationMs = cd;
+      this.cooldownRemainingMs = cd;
+      this.castAlchemistBarrage(player, aimAngle, barLvl, weaponSystem, fx);
       return true;
     }
 
@@ -251,6 +277,62 @@ export class UltimateSystem {
       spreadRad,
       true
     );
+  }
+
+  private castNecroLegion(
+    player: Player,
+    legLvl: number,
+    weaponSystem: WeaponSystem,
+    enemyPool: EnemyPool,
+    minionSystem: MinionSystem,
+    fx: WeaponFxCallbacks
+  ): void {
+    const px = player.sprite.x;
+    const py = player.sprite.y;
+    const maxCap = weaponSystem.getNecroMaxMinions(player);
+
+    // If army is already at cap, detonate all skeletons in a necrotic blast & raise 2 fresh ones!
+    if (minionSystem.activeCount >= maxCap && minionSystem.activeCount > 0) {
+      minionSystem.detonateAll(player, enemyPool, fx, 1 + legLvl * 0.4);
+      for (let i = 0; i < 2; i++) {
+        const a = (i * Math.PI) + Math.random() * 0.6;
+        minionSystem.spawnMinion(px + Math.cos(a) * 44, py + Math.sin(a) * 44, maxCap, 22000, false);
+      }
+      return;
+    }
+
+    // Otherwise summon 3 fresh skeletons in a circle around the Necromancer
+    soundFX.play('summon', { volume: 1.15 });
+    fx.onCameraTrauma(0.2);
+    fx.onExplosionSparks(px, py, 0xc77dff, 16);
+
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI * 2) / 3 + Math.random() * 0.35;
+      const sx = px + Math.cos(a) * 48;
+      const sy = py + Math.sin(a) * 48;
+      minionSystem.spawnMinion(sx, sy, maxCap, 24000, true);
+    }
+  }
+
+  private castAlchemistBarrage(
+    player: Player,
+    aimAngle: number,
+    barLvl: number,
+    weaponSystem: WeaponSystem,
+    fx: WeaponFxCallbacks
+  ): void {
+    const px = player.sprite.x;
+    const py = player.sprite.y;
+    const count = 5 + barLvl * 2;
+
+    soundFX.play('flask', { pitchSemitones: 3, volume: 1.1 });
+    fx.onCameraTrauma(0.26);
+    fx.onExplosionSparks(px, py, 0xa2ff54, 16);
+
+    for (let i = 0; i < count; i++) {
+      const a = aimAngle + (i * Math.PI * 2) / count;
+      weaponSystem.throwAcidFlask(px, py, a, player, 310, 480);
+    }
   }
 
   private updateKnightWhirlwind(

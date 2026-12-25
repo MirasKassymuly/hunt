@@ -22,6 +22,8 @@ export class HudScene extends Phaser.Scene {
   private dashLabel!: Phaser.GameObjects.Text;
   private ultBarFill!: Phaser.GameObjects.Rectangle;
   private ultLabel!: Phaser.GameObjects.Text;
+  private minionBadgeBg!: Phaser.GameObjects.Rectangle;
+  private minionBadgeText!: Phaser.GameObjects.Text;
 
   private timerText!: Phaser.GameObjects.Text;
   private killsText!: Phaser.GameObjects.Text;
@@ -202,6 +204,23 @@ export class HudScene extends Phaser.Scene {
         .setVisible(false);
       this.spellSlots.push({ bg, icon, lvlText });
     }
+
+    // Minion counter badge (visible for Necromancer)
+    this.minionBadgeBg = this.add
+      .rectangle(padX + 74, topY + 194, 146, 22, 0x1a0e29, 0.86)
+      .setStrokeStyle(1, 0xc77dff, 0.9)
+      .setDepth(10)
+      .setVisible(false);
+    this.minionBadgeText = this.add
+      .text(padX + 74, topY + 194, 'СКЕЛЕТЫ: 0 / 6', {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#df73ff',
+      })
+      .setOrigin(0.5)
+      .setDepth(11)
+      .setVisible(false);
 
     // Top-center survival timer
     this.add
@@ -556,6 +575,17 @@ export class HudScene extends Phaser.Scene {
         slot.icon.setVisible(false);
         slot.lvlText.setVisible(false);
       }
+    }
+
+    // Minion counter badge
+    if (snap.minions) {
+      this.minionBadgeBg.setVisible(true);
+      this.minionBadgeText
+        .setText(`СКЕЛЕТЫ: ${snap.minions.active} / ${snap.minions.max}`)
+        .setVisible(true);
+    } else {
+      this.minionBadgeBg.setVisible(false);
+      this.minionBadgeText.setVisible(false);
     }
 
     // Pause dim

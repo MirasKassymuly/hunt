@@ -342,6 +342,225 @@ function generateHeroAndEnvironment(scene: Phaser.Scene): void {
     2
   );
 
+  // Necromancer (Некромант) hero class (16x16 -> 32x32)
+  const necroPalette: PaletteMap = {
+    o: '#120a1c', // dark outline
+    h: '#25143b', // dark hood
+    H: '#44226b', // purple cloak
+    l: '#7b3eb8', // cloak highlight
+    b: '#e8e0cf', // skull mask bone
+    e: '#df73ff', // glowing necrotic eyes
+    g: '#c77dff', // staff crystal
+    s: '#a69986', // bone staff
+    d: '#191024', // dark robes
+  };
+
+  const necroFrame0 = [
+    '.....hhhhh......',
+    '....hHHHHHh.....',
+    '...hHHlllHHh.gg.',
+    '...hHbbbbbHhgeeg',
+    '...hHbebebHh.gg.',
+    '....hbbbbbhh.ss.',
+    '...hHHdddHHh.ss.',
+    '..hHHHdddHHhhss.',
+    '..hHHdHHHdHh.ss.',
+    '..hHHdHHHdHh.ss.',
+    '...hHHdddHHh.ss.',
+    '...hHdddddHh.ss.',
+    '....hdd.ddh..ss.',
+    '....hdd.ddh.....',
+    '....hoo.ooh.....',
+    '................',
+  ];
+
+  const necroFrame1 = [
+    '................',
+    '.....hhhhh......',
+    '....hHHHHHh..gg.',
+    '...hHHlllHHhgeeg',
+    '...hHbbbbbHh.gg.',
+    '...hHbebebHh.ss.',
+    '....hbbbbbhh.ss.',
+    '...hHHdddHHhhss.',
+    '..hHHHdddHHh.ss.',
+    '..hHHdHHHdHh.ss.',
+    '..hHHdHHHdHh.ss.',
+    '...hHHdddHHh.ss.',
+    '...hdd...ddh.ss.',
+    '....hd...dh.....',
+    '....ho...oh.....',
+    '................',
+  ];
+
+  drawPixelGrid(scene, 'necromancer_0', necroFrame0, necroPalette, 2);
+  drawPixelGrid(scene, 'necromancer_1', necroFrame1, necroPalette, 2);
+
+  // Friendly Skeleton Minion (14x16 -> 28x32)
+  const skelPalette: PaletteMap = {
+    o: '#160d24',
+    b: '#e8e0cf',
+    s: '#a69986',
+    e: '#c77dff', // purple friendly glow eyes
+    w: '#7cf0ff', // runic blade glow
+    g: '#9d4edd', // necrotic trim
+  };
+
+  drawPixelGrid(
+    scene,
+    'skeleton_minion_0',
+    [
+      '....ooooo.....',
+      '...obbbbbo....',
+      '...obeoebo..w.',
+      '...obbbbbo.ww.',
+      '....ossso..wo.',
+      '...ogbbbgo.go.',
+      '..obobbbobgo..',
+      '..oboobobo....',
+      '...ooobooo....',
+      '....obgbo.....',
+      '....ob.bo.....',
+      '....ob.bo.....',
+      '....os.so.....',
+      '....oo.oo.....',
+      '..............',
+      '..............',
+    ],
+    skelPalette,
+    2
+  );
+
+  drawPixelGrid(
+    scene,
+    'skeleton_minion_1',
+    [
+      '..............',
+      '....ooooo.....',
+      '...obbbbbo..w.',
+      '...obeoebo.ww.',
+      '...obbbbbo.wo.',
+      '....ossso..go.',
+      '...ogbbbgo.go.',
+      '..obobbbobo...',
+      '..oboobobo....',
+      '...ooobooo....',
+      '...obg.gbo....',
+      '...ob...bo....',
+      '...os...so....',
+      '...oo...oo....',
+      '..............',
+      '..............',
+    ],
+    skelPalette,
+    2
+  );
+
+  // Necromancer bone bolt projectile (12x8 -> 24x16)
+  drawPixelGrid(
+    scene,
+    'bone_bolt',
+    [
+      '..pp....bb..',
+      '.pbbpp.bbbb.',
+      'ppbbbbbbwwbb',
+      'ppbbbbbbwwbb',
+      '.pbbpp.bbbb.',
+      '..pp....bb..',
+      '............',
+      '............',
+    ],
+    {
+      p: '#9d4edd',
+      b: '#e8e0cf',
+      w: '#ffffff',
+    },
+    2
+  );
+
+  // Plague Alchemist (Чумной алхимик) hero class (16x16 -> 32x32)
+  const alchPalette: PaletteMap = {
+    o: '#0f1712', // outline
+    h: '#1f2924', // dark wide hat & coat
+    H: '#2f4238', // coat mid
+    l: '#476656', // coat highlight
+    m: '#d4cab8', // plague beak mask
+    e: '#a2ff54', // glowing acid goggles
+    g: '#52cc33', // acid potion green
+    w: '#e8ffd9', // glass glint
+    c: '#6b4c35', // leather belt & pouches
+    b: '#181f1b', // boots
+  };
+
+  const alchFrame0 = [
+    '.....hhhhh......',
+    '..hhhhhhhhhhh...',
+    '...hHHlllHHh....',
+    '...hHmeemmHh....',
+    '....hmmmmmmh....',
+    '....hHHmmHHh.w..',
+    '...hHHccccHHwgw.',
+    '..hHHHccccHHggg.',
+    '..hHHlHHHHlHggg.',
+    '..hHHlHHHHlH.g..',
+    '...hHHccccHHh...',
+    '...hHHHHHHHHh...',
+    '....hbb..bbh....',
+    '....hbb..bbh....',
+    '....hoo..ooh....',
+    '................',
+  ];
+
+  const alchFrame1 = [
+    '................',
+    '.....hhhhh......',
+    '..hhhhhhhhhhh...',
+    '...hHHlllHHh....',
+    '...hHmeemmHh....',
+    '....hmmmmmmh.w..',
+    '....hHHmmHHhwgw.',
+    '...hHHccccHHggg.',
+    '..hHHHccccHHggg.',
+    '..hHHlHHHHlH.g..',
+    '..hHHlHHHHlH....',
+    '...hHHccccHHh...',
+    '...hbb....bbh...',
+    '...hbb....bbh...',
+    '....ho....oh....',
+    '................',
+  ];
+
+  drawPixelGrid(scene, 'alchemist_0', alchFrame0, alchPalette, 2);
+  drawPixelGrid(scene, 'alchemist_1', alchFrame1, alchPalette, 2);
+
+  // Acid flask projectile (10x12 -> 20x24)
+  drawPixelGrid(
+    scene,
+    'acid_flask',
+    [
+      '...oooo...',
+      '...ocwo...',
+      '....oo....',
+      '...owwo...',
+      '..owggwo..',
+      '.owggggwo.',
+      '.ogllgggo.',
+      '.oggggggo.',
+      '.oggggggo.',
+      '..oggggo..',
+      '...oooo...',
+      '..........',
+    ],
+    {
+      o: '#152914',
+      c: '#8a5a36',
+      w: '#e8ffd9',
+      g: '#52cc33',
+      l: '#a2ff54',
+    },
+    2
+  );
+
   // Arcane bolt projectile (10x10 -> 20x20)
   drawPixelGrid(
     scene,

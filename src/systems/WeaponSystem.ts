@@ -14,6 +14,7 @@ import {
 import { soundFX } from '../assets/SoundFX';
 import type { Player } from '../entities/Player';
 import type { EnemyPool, PooledEnemy } from './EnemyPool';
+import type { HazardZoneSystem } from './HazardZoneSystem';
 import { ProjectilePool, type PooledProjectile } from './ProjectilePool';
 
 export interface ActiveSpellHudItem {
@@ -55,6 +56,8 @@ export class WeaponSystem {
   public readonly fireballPool: ProjectilePool;
   public readonly arrowPool: ProjectilePool;
   public readonly daggerPool: ProjectilePool;
+  public readonly bonePool: ProjectilePool;
+  public readonly flaskPool: ProjectilePool;
   public readonly spellLevels: Record<SpellId, number>;
   public readonly passiveLevels: Record<PassiveId, number>;
   public readonly classUpgradeLevels: Partial<Record<ClassUpgradeId, number>> = {};
@@ -83,6 +86,8 @@ export class WeaponSystem {
     this.fireballPool = new ProjectilePool(scene, 'fireball', 40, worldBounds);
     this.arrowPool = new ProjectilePool(scene, 'ranger_arrow', 110, worldBounds);
     this.daggerPool = new ProjectilePool(scene, 'blood_dagger', 90, worldBounds);
+    this.bonePool = new ProjectilePool(scene, 'bone_bolt', 90, worldBounds);
+    this.flaskPool = new ProjectilePool(scene, 'acid_flask', 70, worldBounds);
     this.lightningGfx = scene.add.graphics().setDepth(16);
 
     this.spellLevels = {
@@ -196,7 +201,106 @@ export class WeaponSystem {
     if (atk === 'blood_daggers') {
       return Math.max(130, Math.round(270 * player.cooldownMultiplier));
     }
+    if (atk === 'bone_bolt') {
+      return Math.max(140, Math.round(305 * player.cooldownMultiplier));
+    }
+    if (atk === 'acid_flask') {
+      return Math.max(190, Math.round(430 * player.cooldownMultiplier));
+    }
     return this.getArcaneBoltProfile(player).cooldownMs;
+  }
+
+  public getNecroMaxMinions(player: Player): number {
+    const base = player.masteryBonuses.passiveUpgraded ? 8 : 6;
+    const styleBonus = player.weaponStyle.bonuses?.extraMinions ?? 0;
+    const cardBonus = this.getClassUpgradeLevel('cls_necro_horde') * 2;
+    return Math.min(14, base + styleBonus + cardBonus);
+  }
+
+  public getNecroSummonChance(player: Player): number {
+    const base = player.masteryBonuses.passiveUpgraded ? 0.34 : 0.24;
+    return Math.min(0.75, base + this.getClassUpgradeLevel('cls_necro_horde') * 0.08);
+  }
+
+  public getNecroMinionDamageMult(): number {
+    return 1 + this.getClassUpgradeLevel('cls_necro_power') * 0.35;
+  }
+
+  public fireBoneBolt(x: number, y: number, angle: number, player: Player): void {
+    const powerLvl = this.getClassUpgradeLevel('cls_necro_power');
+    const dmg = Math.round(
+      player.baseDamage * 1.15 * (1 + powerLvl * 0.35) * player.damageMultiplier
+    );
+    soundFX.play('bolt', { pitchSemitones: -4, volume: 0.9 });
+    this.bonePool.spawn(
+      x + Math.cos(angle) * 14,
+      y + Math.sin(angle) * 14,
+      angle,
+      510,
+      960,
+      dmg,
+      1,
+      false
+    );
+  }
+
+  public throwAcidFlask(
+    x: number,
+    y: number,
+    angle: number,
+    player: Player,
+    speed = 350,
+    lifeMs = 660
+  ): void {
+    const acidLvl = this.getClassUpgradeLevel('cls_alch_acid');
+    const splashDmg = Math.round(
+      player.baseDamage * 0.95 * (1 + acidLvl * 0.3) * player.damageMultiplier
+    );
+    this.flaskPool.spawn(
+      x + Math.cos(angle) * 14,
+      y + Math.sin(angle) * 14,
+      angle,
+      speed,
+      lifeMs,
+      splashDmg,
+      0,
+      false
+    );
+  }
+
+  public shatterAcidFlaskAt(
+    x: number,
+    y: number,
+    splashDamage: number,
+    hazardZones: HazardZoneSystem,
+    player: Player,
+    enemyPool: EnemyPool,
+    fx: WeaponFxCallbacks
+  ): void {
+    const acidLvl = this.getClassUpgradeLevel('cls_alch_acid');
+    const durLvl = this.getClassUpgradeLevel('cls_alch_duration');
+    const upgraded = player.masteryBonuses.passiveUpgraded;
+
+    const radius = 58 + acidLvl * 14;
+    const durationMs = (upgraded ? 5400 : 4200) + durLvl * 1200;
+    const tickDmg = Math.max(
+      2,
+      Math.round(player.baseDamage * 0.5 * (1 + acidLvl * 0.3) * player.damageMultiplier)
+    );
+    const vulnMult = (upgraded ? 1.4 : 1.25) + durLvl * 0.12;
+
+    soundFX.play('flask', { pitchSemitones: Phaser.Math.Between(-2, 3), volume: 0.85 });
+    fx.onExplosionSparks(x, y, 0xa2ff54, 10);
+
+    hazardZones.spawnAcidPool(x, y, radius, durationMs, tickDmg, vulnMult);
+
+    // Instant splash hit on enemies near shatter point
+    const splashTargets = enemyPool.getEnemiesInRadius(x, y, 44);
+    for (const enemy of splashTargets) {
+      enemyPool.applyAcid(enemy, vulnMult, 0.74, 720);
+      const a = Math.atan2(enemy.y - y, enemy.x - x);
+      fx.onDamageEnemy(enemy, splashDamage, a, 105, true);
+    }
   }
 
   public getVampireLowHpDamageMult(player: Player): number {
@@ -517,6 +621,7 @@ export class WeaponSystem {
     player: Player,
     aimAngle: number,
     enemyPool: EnemyPool,
+    hazardZones: HazardZoneSystem,
     fx: WeaponFxCallbacks
   ): void {
     this.elapsedMs += delta;
@@ -546,6 +651,22 @@ export class WeaponSystem {
     this.daggerPool.update(delta, (x, y) => {
       fx.onExplosionSparks(x, y, 0xff2a4b, 5);
     });
+    this.bonePool.update(delta, (x, y) => {
+      fx.onExplosionSparks(x, y, 0xc77dff, 5);
+    });
+    this.flaskPool.update(
+      delta,
+      (x, y) => {
+        const acidLvl = this.getClassUpgradeLevel('cls_alch_acid');
+        const splashDmg = Math.round(
+          player.baseDamage * 0.95 * (1 + acidLvl * 0.3) * player.damageMultiplier
+        );
+        this.shatterAcidFlaskAt(x, y, splashDmg, hazardZones, player, enemyPool, fx);
+      },
+      (x, y, proj) => {
+        this.shatterAcidFlaskAt(x, y, proj.damage || player.baseDamage, hazardZones, player, enemyPool, fx);
+      }
+    );
 
     if (this.spellLevels.orbital_blades > 0) {
       this.updateOrbitalBlades(delta, player, enemyPool, fx);
@@ -574,6 +695,8 @@ export class WeaponSystem {
     this.fireballPool.destroy();
     this.arrowPool.destroy();
     this.daggerPool.destroy();
+    this.bonePool.destroy();
+    this.flaskPool.destroy();
     if (this.lightningGfx.scene) {
       this.lightningGfx.destroy();
     }

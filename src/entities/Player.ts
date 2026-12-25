@@ -33,6 +33,7 @@ export interface PlayerHudSnapshot {
   boss: BossHudInfo | null;
   spells: ActiveSpellHudItem[];
   ultimate: UltimateHudSnapshot;
+  minions: { active: number; max: number } | null;
 }
 
 export class Player {
@@ -265,7 +266,8 @@ export class Player {
     paused: boolean,
     boss: BossHudInfo | null,
     spells: ActiveSpellHudItem[],
-    ultimate: UltimateHudSnapshot
+    ultimate: UltimateHudSnapshot,
+    minions: { active: number; max: number } | null = null
   ): PlayerHudSnapshot {
     const ratio =
       this.dashCooldownRemainingMs <= 0
@@ -290,6 +292,7 @@ export class Player {
       boss,
       spells,
       ultimate,
+      minions,
     };
   }
 
