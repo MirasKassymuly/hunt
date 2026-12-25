@@ -64,167 +64,227 @@ export function generateAllTextures(scene: Phaser.Scene): void {
 }
 
 function generateHeroAndEnvironment(scene: Phaser.Scene): void {
+  // 1. CRYPT MAGE (Маг склепа) — 22x24 -> 44x48
   const magePalette: PaletteMap = {
-    h: PALETTE.mageHoodDark,
-    H: PALETTE.mageHoodMid,
-    l: PALETTE.mageHoodLight,
-    f: PALETTE.mageFace,
-    e: PALETTE.mageEye,
-    r: PALETTE.mageRobeDark,
-    R: PALETTE.mageRobeMid,
-    g: PALETTE.mageGold,
-    s: PALETTE.mageStaff,
-    c: PALETTE.arcaneCore,
-    w: PALETTE.arcaneHot,
-    b: PALETTE.mageBoot,
+    o: PALETTE.enemyOutline, // crisp dark outline (#120b18)
+    d: '#1b1130', // deepest indigo shadow
+    h: '#2c1a4d', // dark royal indigo
+    H: '#472c7a', // mid royal indigo
+    l: '#7552b5', // indigo highlight
+    v: '#a07fe3', // violet rim light
+    f: '#0a0712', // shadowed cowl face
+    e: '#72f3ff', // starlight cyan eyes
+    w: '#ecfeff', // pure starlight core / orb spark
+    c: '#35b8ff', // arcane cyan mid
+    b: '#2268e8', // arcane deep blue
+    g: '#c99c46', // antique gold trim
+    G: '#f2d079', // bright gold highlight
+    s: '#5c3b24', // gnarled wood staff
+    S: '#8a5b38', // staff highlight
+    k: '#1c1529', // dark boots
   };
 
   const mageFrame0 = [
-    '......hhhh......',
-    '....hhHHHHhh....',
-    '...hHHllllHHh...',
-    '...hHffffffHh...',
-    '...hHfeffefHh...',
-    '....hffffffh.cw.',
-    '....hRggggRhcwc.',
-    '...hRRggggRRhsh.',
-    '..hRRRrrrrRRhsh.',
-    '..hRRrrrrrrRhsh.',
-    '..hRrRRRRRRrhsh.',
-    '...hRRRRRRRh.sh.',
-    '...hrrRRRRrh.sh.',
-    '....hbb..bbh.sh.',
-    '....hbb..bbh....',
-    '................',
+    '.......ooo........w...',
+    '......oHlo......obco..',
+    '.....oHHlvo....obcwco.',
+    '....oHHllHGo...ocwwco.',
+    '...oHhlHHHGgo..obccbo.',
+    '..oHhofffffoGo.oGooGo.',
+    '..oHhofefefoGo..oGgGo.',
+    '..oHHofffffoGo...oSo..',
+    '...oHHgGGgHoo....oso..',
+    '..oHHlgGGglHo....oSo..',
+    '.oHllHggggHlHo...oso..',
+    '.oHlHddGGddHlHo..oSo..',
+    'oHldHddHGgHddHloooSo..',
+    'oHdHdddHGGHdddHGGSo...',
+    '.oHddddHggHddddooso...',
+    '.oHdHHHgGGgHHHdHoSo...',
+    '.oHdHHHddGGdHHHdoso...',
+    'oHdHHHddGGddHHHdHoSo..',
+    'oHddHHddGGddHHddHoso..',
+    'oHddggggGGggggddHoSo..',
+    '.oooodddggdddoooo.so..',
+    '...okkko..okkko...oo..',
+    '...okGko...okko.......',
+    '....ooo.....oo........',
   ];
 
   const mageFrame1 = [
-    '................',
-    '......hhhh......',
-    '....hhHHHHhh....',
-    '...hHHllllHHh...',
-    '...hHffffffHh...',
-    '...hHfeffefHh...',
-    '....hffffffh.cw.',
-    '....hRggggRhcwc.',
-    '...hRRggggRRhsh.',
-    '..hRRRrrrrRRhsh.',
-    '..hRRrrrrrrRhsh.',
-    '..hRrRRRRRRrhsh.',
-    '...hRRRRRRRh.sh.',
-    '...hbb....bbhsh.',
-    '....hb....bh....',
-    '................',
+    '................o.w...',
+    '.......ooo.....obcwco.',
+    '......oHlo....obcwwco.',
+    '.....oHHlvo....obccbo.',
+    '....oHHllHGo...oGooGo.',
+    '...oHhlHHHGgo...oGgGo.',
+    '..oHhofffffoGo.w.oSo..',
+    '..oHhofefefoGo...oso..',
+    '..oHHofffffoGo...oSo..',
+    '...oHHgGGgHoo....oso..',
+    '..oHHlgGGglHo....oSo..',
+    '.oHllHggggHlHo...oso..',
+    '.oHlHddGGddHlHoooSo...',
+    'oHldHddHGgHddHloGSo...',
+    'oHdHdddHGGHdddHooso...',
+    '.oHddddHggHddddHoSo...',
+    'oHdHHHgGGgHHHdHdoso...',
+    'oHdHHHddGGdHHHdHoSo...',
+    'oHddHHddGGddHHddoso...',
+    '.oHddggggGGggggdHoSo..',
+    '..ooooddggdddoooo.so..',
+    '....okko..okkko...oo..',
+    '....okko..okGko.......',
+    '.....oo....ooo........',
   ];
 
   drawPixelGrid(scene, 'mage_0', mageFrame0, magePalette, 2);
   drawPixelGrid(scene, 'mage_1', mageFrame1, magePalette, 2);
 
-  // Dark Knight hero class (16x16 -> 32x32)
+  // 2. DARK KNIGHT (Тёмный рыцарь) — 22x24 -> 44x48
   const knightPalette: PaletteMap = {
-    o: '#120f1a', // dark outline
-    a: '#4b5066', // dark steel armor
-    l: '#7c84a3', // steel highlight
-    s: '#cfd6eb', // bright blade silver
-    w: '#ffffff', // blade glint
-    r: '#c92a3e', // crimson plume & cape
-    R: '#ff4d6d', // glowing crimson visor
-    g: '#d9a441', // gold trim
-    b: '#231f2e', // boots
+    o: PALETTE.enemyOutline, // crisp dark outline
+    d: '#272b3d', // dark steel shadow
+    a: '#4a516b', // cold steel mid
+    l: '#838eb0', // steel highlight
+    s: '#d2dbf2', // gleaming silver blade / specular
+    w: '#ffffff', // moonlight blade glint
+    c: '#7d1326', // deep crimson shadow
+    r: '#c9243f', // crimson plume & tabard
+    R: '#ff4d6d', // glowing ruby visor & plume bright
+    g: '#b88935', // antique gold trim
+    G: '#f2cc74', // bright gold rivets/hilt
+    k: '#1a1624', // dark iron greaves
   };
 
   const knightFrame0 = [
-    '.....rrr........',
-    '....rrRrr.......',
-    '....oaaao....sw.',
-    '...oaallao..sws.',
-    '...oaRRaao..sso.',
-    '...oaaaaao.sso..',
-    '..rraaggaaoso...',
-    '.rrraallaaogo...',
-    '.rroaallaaogo...',
-    '.rroaaggaao.....',
-    '..roaaaaao......',
-    '...oaalao.......',
-    '...oabbao.......',
-    '...obb.bbo......',
-    '...obb.bbo......',
-    '................',
+    '....oooo...........oo.',
+    '..oorRRroo........oswo',
+    '.orRRrrrooo......oswso',
+    'orrcoooaalloo...oswso.',
+    'orc.oaaallssao.oswso..',
+    '.oo.oaodddddaooswso...',
+    '....oaoRRoRRoaoaso....',
+    '....oaaaooaaaoaso.....',
+    '...ooGggGGggGoso......',
+    '..oallGggggGllao......',
+    '.oallsaoGGaoallao.....',
+    '.oalaooGrrGoaoGGo.....',
+    'ocrraoarrGrrGGoGGo....',
+    'ocrrroarrrraaoGGoo....',
+    'occraoarrrraoaaGo.....',
+    'occraoaGrrGaodao......',
+    '.ocraodarradooo.......',
+    '.ocroddarraddo........',
+    '.ocooddaGraddo........',
+    '..oo.oddrrddo.........',
+    '.....okaooako.........',
+    '....okla..okla........',
+    '....okka...okka.......',
+    '.....ooo....ooo.......',
   ];
 
   const knightFrame1 = [
-    '................',
-    '.....rrr........',
-    '....rrRrr.......',
-    '....oaaao....sw.',
-    '...oaallao..sws.',
-    '...oaRRaao..sso.',
-    '...oaaaaao.sso..',
-    '..rraaggaaoso...',
-    '.rrraallaaogo...',
-    '.rroaallaaogo...',
-    '.rroaaggaao.....',
-    '..roaaaaao......',
-    '...oaalao.......',
-    '..obb...bbo.....',
-    '...ob...bo......',
-    '................',
+    '.....oooo..........oo.',
+    '...oorRRroo.......oswo',
+    '..orRRrrrooo.....oswso',
+    '.orrcooaalloo...oswwo.',
+    '.orc.oaallssao.oswso..',
+    'oo..oaodddddaooswso...',
+    '....oaoRRoRRoaoaso....',
+    '....oaaaooaaaoaso.....',
+    '...ooGggGGggGoso......',
+    '..oallGggggGllao......',
+    '.oallsaoGGaoallao.....',
+    'oalaoooGrrGoaoGGo.....',
+    'ocrrroarrGrrGGoGGo....',
+    'occrroarrrraaoGGoo....',
+    'occraoarrrraoaaGo.....',
+    '.ocraoaGrrGaodao......',
+    'occroodarradooo.......',
+    'occooddarraddo........',
+    '.ooo.ddaGraddo........',
+    '.....oddrrddo.........',
+    '.....okaooako.........',
+    '.....okka.okla........',
+    '.....okka..okla.......',
+    '......ooo...ooo.......',
   ];
 
   drawPixelGrid(scene, 'knight_0', knightFrame0, knightPalette, 2);
   drawPixelGrid(scene, 'knight_1', knightFrame1, knightPalette, 2);
 
-  // Ranger (Следопыт) hero class (16x16 -> 32x32)
+  // 3. RANGER (Следопыт) — 22x24 -> 44x48
   const rangerPalette: PaletteMap = {
-    o: '#111a14', // dark outline
-    h: '#1f4d2e', // forest hood dark
-    H: '#2f7a44', // forest hood/cloak
-    l: '#52b865', // cloak highlight
-    f: '#101412', // shadowed face
-    e: '#94ff82', // sharp hunter eyes
-    c: '#5c3c24', // leather armor
-    g: '#e5b24c', // gold buckle
-    w: '#8a5a36', // bow wood
-    s: '#a6ff96', // glowing arrow tip
-    b: '#2b1e16', // boots
+    o: PALETTE.enemyOutline, // crisp dark outline
+    d: '#143322', // deep pine shadow
+    h: '#1e5434', // dark pine-emerald
+    H: '#2f824b', // rich emerald mid
+    l: '#57ba6d', // moss highlight
+    f: '#0e1410', // shadowed hood face
+    e: '#94ff82', // sharp luminous hunter eyes
+    u: '#4a2d1b', // dark leather / yew bow shadow
+    c: '#784a2d', // warm leather vest & quiver
+    C: '#a87046', // leather / bow highlight
+    g: '#c99c46', // antique brass clasp/belt
+    G: '#f2cc74', // bright brass highlight
+    s: '#6ef27e', // emerald spirit arrowhead
+    w: '#ebffed', // spirit arrow core / feather tip
+    k: '#241914', // hunter boots
   };
 
   const rangerFrame0 = [
-    '.....hhhhh......',
-    '....hHHHHHh.....',
-    '...hHHlllHHh..w.',
-    '...hHfffffHh.ws.',
-    '...hHfeffeHh.w..',
-    '....hfffffh..w..',
-    '...hHccgccHh.ws.',
-    '..hHHccgccHHhw..',
-    '..hHHcccccHHhw..',
-    '..hHhcccccHh.w..',
-    '...hHhhhhhH.....',
-    '...hHbbbbbH.....',
-    '....hbb.bbh.....',
-    '....hbb.bbh.....',
-    '....hoo.ooh.....',
-    '................',
+    '......oooo............',
+    '..ow.oHHlloo..........',
+    '.owloHHlllHHo...oo....',
+    '.ocuoHhlHHlHHo.oCCo...',
+    '..cuoHhoffffHo..oCuo..',
+    '..ocuHhofefeHo...oCo..',
+    '...ooHhoffffHo....oCo.',
+    '....oHHhllHHHo....oCo.',
+    '...oHHlGgglHHo....oCo.',
+    '..oHHllGggccHHo..soCo.',
+    '.oHHllHccgcccHoooswwo.',
+    '.oHlhHcccGcccHHoooswo.',
+    'oHlhHddccgccddHuo.oCo.',
+    'oHdHdddggGggdddHo.oCo.',
+    'oHdHdddccgccdddHo.oCo.',
+    '.oHdHHdcccccdHHo.oCuo.',
+    '.oHdHHdddddddHo.oCCo..',
+    'oHddHddhHHhddo..oo....',
+    'oHddhddhHHhddo........',
+    '.ooooddhHHhdo.........',
+    '.....okko.okko........',
+    '....okcko..okko.......',
+    '....okkko...okko......',
+    '.....ooo.....oo.......',
   ];
 
   const rangerFrame1 = [
-    '................',
-    '.....hhhhh......',
-    '....hHHHHHh.....',
-    '...hHHlllHHh..w.',
-    '...hHfffffHh.ws.',
-    '...hHfeffeHh.w..',
-    '....hfffffh..w..',
-    '...hHccgccHh.ws.',
-    '..hHHccgccHHhw..',
-    '..hHHcccccHHhw..',
-    '..hHhcccccHh.w..',
-    '...hHhhhhhH.....',
-    '...hbb...bbh....',
-    '...hbb...bbh....',
-    '....ho...oh.....',
-    '................',
+    '......................',
+    '..ow..oooo............',
+    '.owloHHllloo....oo....',
+    '.ocuoHHlllHHo..oCCo...',
+    '..cuoHhlHHlHHo..oCuo..',
+    '..ocuHhoffffHo...oCo..',
+    '...ooHhofefeHo....oCo.',
+    '....oHhoffffHo....oCo.',
+    '...oHHhllHHHo.....oCo.',
+    '..oHHlGgglHHo....soCo.',
+    '.oHHllGggccHHoooswwwo.',
+    '.oHllHccgcccHHoooswwo.',
+    '.oHlhHcccGcccHuo..oCo.',
+    'oHlhHddccgccddHo..oCo.',
+    'oHdHdddggGggdddHo.oCo.',
+    'oHdHdddccgccdddHo.oCuo',
+    '.oHdHHdcccccdHHo.oCCo.',
+    'oHddHHdddddddHo..oo...',
+    'oHddhddhHHhddo........',
+    '.ooooddhHHhdo.........',
+    '.....okko.okko........',
+    '.....okko.okcko.......',
+    '.....okko..okkko......',
+    '......oo....ooo.......',
   ];
 
   drawPixelGrid(scene, 'ranger_0', rangerFrame0, rangerPalette, 2);
@@ -250,55 +310,77 @@ function generateHeroAndEnvironment(scene: Phaser.Scene): void {
     2
   );
 
-  // Vampire (Вампир) hero class (16x16 -> 32x32)
+  // 4. VAMPIRE (Вампир) — 22x24 -> 44x48
   const vampirePalette: PaletteMap = {
-    o: '#140912', // outline
-    k: '#1f1526', // black hair & tunic
-    p: '#d8cfe0', // pale skin
-    e: '#ff2442', // crimson eyes
-    w: '#ffffff', // fangs / shirt
-    c: '#7a1224', // dark crimson cloak
-    r: '#c91e3a', // bright red collar/trim
-    g: '#ffd166', // gold brooch
-    b: '#1a111f', // boots
+    o: PALETTE.enemyOutline, // crisp dark outline
+    k: '#1c1326', // midnight velvet dark
+    K: '#302242', // midnight velvet mid
+    v: '#543f6e', // velvet sheen highlight
+    a: '#948ba6', // swept silver hair streak
+    p: '#ddd3e6', // pale alabaster skin
+    P: '#f7f0ff', // alabaster highlight
+    e: '#ff1e42', // piercing ruby eyes
+    c: '#6e0f22', // deep scarlet cloak shadow
+    r: '#bf1b39', // baroque scarlet velvet
+    R: '#f53b5c', // bright scarlet highlight
+    w: '#f3ead8', // ivory cravat / silver glint
+    s: '#bfc7db', // silver fang-dagger blade
+    g: '#c99c46', // antique gold trim
+    G: '#f2d079', // golden brooch & hilt
   };
 
   const vampireFrame0 = [
-    '....okkkko......',
-    '...okkkkkko.....',
-    '..rokppppkor....',
-    '..rokpeepkor....',
-    '..rrokppkorr....',
-    '..rrropporrr....',
-    '..ccrkwwkrcc....',
-    '.cccrkggkrccc...',
-    '.ccckkkkkkccc...',
-    '.ccckrkkkrccc...',
-    '..cckkkkkkcc....',
-    '...ckkkkkkc.....',
-    '...okboobko.....',
-    '...obboobbo.....',
-    '...ooo..ooo.....',
-    '................',
+    '......ooooo...........',
+    '..oo.okaaako..oo......',
+    '.oRrokaKKKako.oRo.....',
+    '.orRokaPPPako.orRo....',
+    '.ocrokppPPpko.orco....',
+    '.ocrrkpePpeko.rrco....',
+    '..ocrkppPPpkorrco.....',
+    '..ocrrkpppkrrrco......',
+    '..occrKwwwKrcco.......',
+    '.occrKKwGwKKrcco..oo..',
+    '.occrKvwwwvKrcco.oswo.',
+    'occrKKvKggKvKKccoosRso',
+    'occrKKvKKKKvKKGGosRso.',
+    'occrKKKgKKgKKKGoosoo..',
+    'occrKKKKKKKKKKKoo.....',
+    '.ocrKKKgKKgKKKro......',
+    '.ocrrKKKKKKKKrro......',
+    'occrrKKKrrKKKrro......',
+    'occrKKKrrrrKKkro......',
+    '.oookKKrrrrKKkoo......',
+    '....okkko.okkko.......',
+    '...okKko...okko.......',
+    '...okGko....okko......',
+    '....ooo......oo.......',
   ];
 
   const vampireFrame1 = [
-    '................',
-    '....okkkko......',
-    '...okkkkkko.....',
-    '..rokppppkor....',
-    '..rokpeepkor....',
-    '..rrokppkorr....',
-    '..rrropporrr....',
-    '..ccrkwwkrcc....',
-    '.cccrkggkrccc...',
-    '.ccckkkkkkccc...',
-    '.ccckrkkkrccc...',
-    '..cckkkkkkcc....',
-    '..okbo..obko....',
-    '..obbo..obbo....',
-    '...oo....oo.....',
-    '................',
+    '......................',
+    '......ooooo...........',
+    '..oo.okaaako..oo......',
+    '.oRrokaKKKako.oRo.....',
+    '.orRokaPPPako.orRo....',
+    '.ocrokppPPpko.orco....',
+    '.ocrrkpePpeko.rrco....',
+    '..ocrkppPPpkorrco.....',
+    '..ocrrkpppkrrrco......',
+    '..occrKwwwKrcco...oo..',
+    '.occrKKwGwKKrcco.owso.',
+    'occrKKvwwwvKKccoosRwo.',
+    'occrKKvKggKvKKGGosRso.',
+    'occrKKvKKKKvKKGoosoo..',
+    'occrKKKgKKgKKKoo......',
+    '.ocrKKKKKKKKKKro......',
+    'occrrKKgKKgKKrro......',
+    'occrrKKKrrKKKrro......',
+    '.ocrKKKrrrrKKkro......',
+    '..ookKKrrrrKKkoo......',
+    '....okko..okkko.......',
+    '....okko..okKko.......',
+    '....okko...okGko......',
+    '.....oo.....ooo.......',
   ];
 
   drawPixelGrid(scene, 'vampire_0', vampireFrame0, vampirePalette, 2);
@@ -345,55 +427,75 @@ function generateHeroAndEnvironment(scene: Phaser.Scene): void {
     2
   );
 
-  // Necromancer (Некромант) hero class (16x16 -> 32x32)
+  // 5. NECROMANCER (Некромант) — 22x24 -> 44x48
   const necroPalette: PaletteMap = {
-    o: '#120a1c', // dark outline
-    h: '#25143b', // dark hood
-    H: '#44226b', // purple cloak
-    l: '#7b3eb8', // cloak highlight
-    b: '#e8e0cf', // skull mask bone
-    e: '#df73ff', // glowing necrotic eyes
-    g: '#c77dff', // staff crystal
-    s: '#a69986', // bone staff
-    d: '#191024', // dark robes
+    o: PALETTE.enemyOutline, // crisp dark outline
+    d: '#1a0e2b', // obsidian-plum shadow
+    h: '#311a52', // dark violet cowl/shroud
+    H: '#542c87', // regal violet mid
+    l: '#854cc9', // violet highlight
+    b: '#ebe2cc', // porcelain skull & ivory bone
+    B: '#aba08a', // shaded bone
+    e: '#e37aff', // vivid amethyst glow
+    p: '#9d38ff', // deep amethyst soul-fire
+    w: '#fcebff', // hot soul-fire core
+    g: '#c99c46', // antique gold rib trim
+    G: '#f0ca72', // bright gold highlight
+    s: '#7d715e', // gnarled bone-wood shaft
   };
 
   const necroFrame0 = [
-    '.....hhhhh......',
-    '....hHHHHHh.....',
-    '...hHHlllHHh.gg.',
-    '...hHbbbbbHhgeeg',
-    '...hHbebebHh.gg.',
-    '....hbbbbbhh.ss.',
-    '...hHHdddHHh.ss.',
-    '..hHHHdddHHhhss.',
-    '..hHHdHHHdHh.ss.',
-    '..hHHdHHHdHh.ss.',
-    '...hHHdddHHh.ss.',
-    '...hHdddddHh.ss.',
-    '....hdd.ddh..ss.',
-    '....hdd.ddh.....',
-    '....hoo.ooh.....',
-    '................',
+    '...ob....bo....p.w....',
+    '...oBo.ooBo...pewep...',
+    '....obHHlbo..obbbppo..',
+    '...oHHlllHHo.oBbobpeo.',
+    '..oHhlbbbbHho..oBo.p..',
+    '..oHhbebebHho..oBo....',
+    '..oHHbBbbBHho..oso....',
+    '...oHHboboHo...oBo....',
+    '..oHHlHddHlHo..oso....',
+    '.oHllHdbbdHlHo.oBo....',
+    '.oHlHdgGGgdHlHoso.....',
+    'oHldHdHbbHdHldoBo.....',
+    'oHdHddgGGgddHdBbo.....',
+    '.oHdddHbbHdddHoso.....',
+    '.oHdHHddddHHdHoBo.....',
+    'oHdHHddHHddHHdoso.....',
+    'oHddHddHHddHddoBo.....',
+    'oHd.HddHHddH.doso.....',
+    '.oo.oddHHddo..oBo.....',
+    '....oHdo.oHo..oso.....',
+    '....oddo.oddo..oo.....',
+    '...oddo...oddo........',
+    '...oBdo....oddo.......',
+    '....oo......oo........',
   ];
 
   const necroFrame1 = [
-    '................',
-    '.....hhhhh......',
-    '....hHHHHHh..gg.',
-    '...hHHlllHHhgeeg',
-    '...hHbbbbbHh.gg.',
-    '...hHbebebHh.ss.',
-    '....hbbbbbhh.ss.',
-    '...hHHdddHHhhss.',
-    '..hHHHdddHHh.ss.',
-    '..hHHdHHHdHh.ss.',
-    '..hHHdHHHdHh.ss.',
-    '...hHHdddHHh.ss.',
-    '...hdd...ddh.ss.',
-    '....hd...dh.....',
-    '....ho...oh.....',
-    '................',
+    '...............w..p...',
+    '...ob....bo...pewep...',
+    '...oBo.ooBo..obbbppe..',
+    '....obHHlbo..oBbobpo..',
+    '...oHHlllHHo..poBo....',
+    '..oHhlbbbbHho..oBo....',
+    '..oHhbebebHho..oso....',
+    '..oHHbBbbBHho..oBo....',
+    '...oHHboboHo...oso....',
+    '..oHHlHddHlHo..oBo....',
+    '.oHllHdbbdHlHo.oso....',
+    '.oHlHdgGGgdHlHoBo.....',
+    'oHldHdHbbHdHldBbo.....',
+    'oHdHddgGGgddHdoso.....',
+    '.oHdddHbbHdddHoBo.....',
+    'oHdHHddddHHdHdoso.....',
+    'oHddHddHHddHddoBo.....',
+    '.oH.HddHHddH.doso.....',
+    '..o.oddHHddo..oBo.....',
+    '....oHo..oHdo.oso.....',
+    '....oddo.oddo..oo.....',
+    '....oddo..oddo........',
+    '....oddo...oBdo.......',
+    '.....oo.....oo........',
   ];
 
   drawPixelGrid(scene, 'necromancer_0', necroFrame0, necroPalette, 2);
@@ -481,56 +583,78 @@ function generateHeroAndEnvironment(scene: Phaser.Scene): void {
     2
   );
 
-  // Plague Alchemist (Чумной алхимик) hero class (16x16 -> 32x32)
+  // 6. PLAGUE ALCHEMIST (Чумной алхимик) — 22x24 -> 44x48
   const alchPalette: PaletteMap = {
-    o: '#0f1712', // outline
-    h: '#1f2924', // dark wide hat & coat
-    H: '#2f4238', // coat mid
-    l: '#476656', // coat highlight
-    m: '#d4cab8', // plague beak mask
-    e: '#a2ff54', // glowing acid goggles
-    g: '#52cc33', // acid potion green
-    w: '#e8ffd9', // glass glint
-    c: '#6b4c35', // leather belt & pouches
-    b: '#181f1b', // boots
+    o: PALETTE.enemyOutline, // crisp dark outline
+    d: '#17211c', // deep weathered moss-charcoal shadow
+    h: '#25362e', // hunter trenchcoat dark
+    H: '#385245', // trenchcoat mid
+    l: '#537864', // trenchcoat highlight
+    u: '#472d1b', // dark brown leather hat & strap
+    c: '#754b2d', // warm leather mid
+    C: '#a36e46', // leather highlight
+    m: '#e3d9c3', // ivory plague beak mask
+    M: '#aba088', // beak mask shadow
+    g: '#c99c46', // antique brass buckle & goggle rim
+    G: '#f2d079', // bright brass / amber vial
+    e: '#9eff4d', // luminous emerald goggles & acid
+    E: '#3ab82a', // deep emerald flask liquid
+    w: '#ecffe0', // glass glint & rising bubble
+    k: '#1a1d1b', // sturdy boots
   };
 
   const alchFrame0 = [
-    '.....hhhhh......',
-    '..hhhhhhhhhhh...',
-    '...hHHlllHHh....',
-    '...hHmeemmHh....',
-    '....hmmmmmmh....',
-    '....hHHmmHHh.w..',
-    '...hHHccccHHwgw.',
-    '..hHHHccccHHggg.',
-    '..hHHlHHHHlHggg.',
-    '..hHHlHHHHlH.g..',
-    '...hHHccccHHh...',
-    '...hHHHHHHHHh...',
-    '....hbb..bbh....',
-    '....hbb..bbh....',
-    '....hoo..ooh....',
-    '................',
+    '......ooooo...........',
+    '.....ouCCCuo..........',
+    '....ouggGGguo.........',
+    '.ooouuuuuuuuuoo.......',
+    'oCCCCCCCCCCCCCCo......',
+    '.ooohHgmgggmHoo....w..',
+    '...oHgegmgegmmo...e.o.',
+    '...oHHgmggmmmmo...oco.',
+    '...oHHHmMMmmMmo..owwo.',
+    '..oHHllHHmmmHlo.oweEwo',
+    '.oHHllHccuHllHHoweEeEo',
+    '.oHlHHcEcuuHHlHooEEEEo',
+    'oHlHHccuGcuHHlHuuoEEo.',
+    'oHhHHccuccuHHhHo..oo..',
+    '.oHHdggggGgdHHo.......',
+    '.oHHddHllHddHHo.......',
+    'oHHdddHllHdddHHo......',
+    'oHhdddHhhHdddHhHo.....',
+    'oHhddhHhhHhddhHho.....',
+    '.oooodhhhhddoooo......',
+    '....okkko.okkko.......',
+    '...okcko...okko.......',
+    '...okkko....okko......',
+    '....ooo......oo.......',
   ];
 
   const alchFrame1 = [
-    '................',
-    '.....hhhhh......',
-    '..hhhhhhhhhhh...',
-    '...hHHlllHHh....',
-    '...hHmeemmHh....',
-    '....hmmmmmmh.w..',
-    '....hHHmmHHhwgw.',
-    '...hHHccccHHggg.',
-    '..hHHHccccHHggg.',
-    '..hHHlHHHHlH.g..',
-    '..hHHlHHHHlH....',
-    '...hHHccccHHh...',
-    '...hbb....bbh...',
-    '...hbb....bbh...',
-    '....ho....oh....',
-    '................',
+    '......................',
+    '......ooooo...........',
+    '.....ouCCCuo..........',
+    '....ouggGGguo.....w...',
+    '.ooouuuuuuuuuoo....e..',
+    'oCCCCCCCCCCCCCCo..oco.',
+    '.ooohHgmgggmHoo..owwo.',
+    '...oHgegmgegmmo.oweewo',
+    '...oHHgmggmmmmo.oEeEeo',
+    '...oHHHmMMmmMmo.oEEEEo',
+    '..oHHllHHmmmHloouoEEo.',
+    '.oHHllHccuHllHHu..oo..',
+    '.oHlHHcEcuuHHlHo......',
+    'oHlHHccuGcuHHlHo......',
+    'oHhHHccuccuHHhHo......',
+    '.oHHdggggGgdHHo.......',
+    'oHHdddHllHdddHHo......',
+    'oHhdddHhhHdddHhHo.....',
+    '.oHddhHhhHhddhHho.....',
+    '..ooodhhhhddoooo......',
+    '....okko..okkko.......',
+    '....okko..okcko.......',
+    '....okko...okkko......',
+    '.....oo.....ooo.......',
   ];
 
   drawPixelGrid(scene, 'alchemist_0', alchFrame0, alchPalette, 2);
@@ -590,7 +714,7 @@ function generateHeroAndEnvironment(scene: Phaser.Scene): void {
     2
   );
 
-  // 128x128 seamless crypt flagstone floor
+  // 128x128 seamless gothic cathedral flagstone floor (muted obsidian-slate + bronze inlays)
   if (!scene.textures.exists('crypt_floor')) {
     const tex = scene.textures.createCanvas('crypt_floor', 128, 128);
     if (tex) {
@@ -612,97 +736,174 @@ function generateHeroAndEnvironment(scene: Phaser.Scene): void {
           const sy = gy * 32 + 1;
           const shade = stoneShades[(gx * 3 + gy * 5) % stoneShades.length];
 
+          // Main carved flagstone slab
           ctx.fillStyle = shade;
           ctx.fillRect(sx, sy, 30, 30);
 
+          // Subtle inner stone variation
+          ctx.fillStyle = PALETTE.floorBase;
+          ctx.fillRect(sx + 4, sy + 4, 22, 1);
+          ctx.fillRect(sx + 4, sy + 25, 22, 1);
+
+          // Bevelled cathedral top/left highlight
           ctx.fillStyle = PALETTE.floorHighlight;
           ctx.fillRect(sx, sy, 30, 2);
           ctx.fillRect(sx, sy, 2, 30);
 
+          // Deep mortar bottom/right shadow
           ctx.fillStyle = PALETTE.floorShadow;
           ctx.fillRect(sx, sy + 28, 30, 2);
           ctx.fillRect(sx + 28, sy, 2, 30);
+
+          // Chamfered stone corner nicks
+          ctx.fillStyle = PALETTE.floorBase;
+          ctx.fillRect(sx, sy, 1, 1);
+          ctx.fillRect(sx + 29, sy, 1, 1);
+          ctx.fillRect(sx, sy + 29, 1, 1);
+          ctx.fillRect(sx + 29, sy + 29, 1, 1);
         }
       }
 
+      // Subtle weathered hairline cracks across flagstones
       ctx.fillStyle = PALETTE.floorShadow;
-      ctx.fillRect(10, 12, 8, 2);
-      ctx.fillRect(16, 14, 2, 6);
-      ctx.fillRect(76, 44, 10, 2);
-      ctx.fillRect(82, 46, 2, 8);
-      ctx.fillRect(42, 104, 8, 2);
-      ctx.fillRect(106, 80, 6, 2);
-      ctx.fillRect(110, 82, 2, 6);
+      ctx.fillRect(9, 12, 8, 1);
+      ctx.fillRect(15, 13, 2, 5);
+      ctx.fillRect(16, 18, 4, 1);
+      ctx.fillRect(74, 43, 10, 1);
+      ctx.fillRect(82, 44, 1, 7);
+      ctx.fillRect(83, 50, 4, 1);
+      ctx.fillRect(42, 104, 8, 1);
+      ctx.fillRect(48, 105, 1, 5);
+      ctx.fillRect(105, 78, 6, 1);
+      ctx.fillRect(109, 79, 2, 6);
 
+      // Tarnished bronze gothic diamond inlays at select flagstone intersections
+      const inlays: Array<[number, number]> = [
+        [32, 32],
+        [96, 96],
+      ];
+      for (const [ix, iy] of inlays) {
+        ctx.fillStyle = PALETTE.floorInlay;
+        ctx.fillRect(ix - 3, iy - 1, 6, 2);
+        ctx.fillRect(ix - 1, iy - 3, 2, 6);
+        ctx.fillRect(ix - 2, iy - 2, 4, 4);
+        ctx.fillStyle = PALETTE.floorInlayBright;
+        ctx.fillRect(ix - 1, iy - 1, 2, 2);
+      }
+
+      // Delicate dark crypt moss accents in mortar joints
       ctx.fillStyle = PALETTE.floorMoss;
       ctx.fillRect(2, 30, 6, 2);
-      ctx.fillRect(34, 2, 4, 2);
+      ctx.fillRect(4, 32, 3, 1);
+      ctx.fillRect(34, 1, 5, 2);
       ctx.fillRect(96, 62, 6, 2);
-      ctx.fillRect(64, 96, 4, 4);
+      ctx.fillRect(63, 96, 4, 3);
+      ctx.fillRect(120, 31, 5, 2);
 
       tex.refresh();
     }
   }
 
-  // Stone pillar (48x64)
+  // Fluted gothic cathedral stone column (48x64) with ornate cornice, antique-gold sigil & iron sconce collar
   if (!scene.textures.exists('crypt_pillar')) {
     const tex = scene.textures.createCanvas('crypt_pillar', 48, 64);
     if (tex) {
       const ctx = tex.getContext();
       ctx.imageSmoothingEnabled = false;
 
-      ctx.fillStyle = PALETTE.pillarMid;
-      ctx.fillRect(8, 12, 32, 46);
-      ctx.fillStyle = PALETTE.pillarLight;
-      ctx.fillRect(10, 14, 8, 42);
-      ctx.fillStyle = PALETTE.pillarDark;
-      ctx.fillRect(32, 14, 6, 42);
+      // Dark outer silhouette shadow
+      ctx.fillStyle = PALETTE.floorShadow;
+      ctx.fillRect(3, 2, 42, 15);
+      ctx.fillRect(7, 15, 34, 37);
+      ctx.fillRect(3, 50, 42, 12);
 
+      // Main column shaft
+      ctx.fillStyle = PALETTE.pillarMid;
+      ctx.fillRect(8, 15, 32, 36);
+
+      // Carved vertical flutes (3 recessed stone ribs)
+      ctx.fillStyle = PALETTE.pillarLight;
+      ctx.fillRect(10, 16, 4, 34);
+      ctx.fillRect(18, 16, 4, 34);
+      ctx.fillRect(26, 16, 4, 34);
+      ctx.fillStyle = PALETTE.pillarDark;
+      ctx.fillRect(14, 16, 2, 34);
+      ctx.fillRect(22, 16, 2, 34);
+      ctx.fillRect(30, 16, 2, 34);
+      ctx.fillRect(34, 16, 6, 34);
+
+      // Ornate sculpted cornice capital
       ctx.fillStyle = PALETTE.pillarCap;
-      ctx.fillRect(4, 4, 40, 12);
+      ctx.fillRect(4, 3, 40, 12);
       ctx.fillStyle = PALETTE.pillarCapTop;
-      ctx.fillRect(6, 6, 36, 4);
+      ctx.fillRect(6, 4, 36, 4);
+      ctx.fillStyle = PALETTE.pillarGold;
+      ctx.fillRect(6, 10, 36, 2);
+      ctx.fillStyle = PALETTE.pillarGoldBright;
+      ctx.fillRect(10, 10, 8, 1);
+      ctx.fillRect(22, 10, 4, 1);
       ctx.fillStyle = PALETTE.pillarDark;
       ctx.fillRect(4, 14, 40, 2);
 
-      ctx.fillStyle = PALETTE.pillarLight;
-      ctx.fillRect(4, 50, 40, 8);
+      // Carved antique-gold gothic reliquary sigil on center shaft
       ctx.fillStyle = PALETTE.pillarDark;
-      ctx.fillRect(4, 56, 40, 2);
+      ctx.fillRect(18, 22, 12, 18);
+      ctx.fillStyle = PALETTE.pillarGold;
+      ctx.fillRect(23, 23, 2, 16);
+      ctx.fillRect(19, 28, 10, 2);
+      ctx.fillRect(21, 26, 6, 6);
+      ctx.fillStyle = PALETTE.pillarGoldBright;
+      ctx.fillRect(23, 27, 2, 4);
 
-      ctx.fillStyle = PALETTE.pillarRune;
-      ctx.fillRect(22, 24, 4, 12);
-      ctx.fillRect(18, 28, 12, 4);
+      // Wrought-iron torch sconce collar
+      ctx.fillStyle = PALETTE.torchMetal;
+      ctx.fillRect(16, 42, 16, 3);
+      ctx.fillStyle = PALETTE.pillarDark;
+      ctx.fillRect(16, 45, 16, 2);
+
+      // Stepped stone plinth base
+      ctx.fillStyle = PALETTE.pillarLight;
+      ctx.fillRect(6, 51, 36, 4);
+      ctx.fillStyle = PALETTE.pillarCap;
+      ctx.fillRect(4, 54, 40, 6);
+      ctx.fillStyle = PALETTE.pillarGold;
+      ctx.fillRect(8, 53, 32, 1);
+      ctx.fillStyle = PALETTE.pillarDark;
+      ctx.fillRect(4, 59, 40, 2);
 
       tex.refresh();
     }
   }
 
   const torchPalette: PaletteMap = {
+    o: PALETTE.enemyOutline,
     w: PALETTE.torchWood,
     d: PALETTE.torchWoodDark,
-    m: PALETTE.torchMetal,
+    m: '#4a4557',
+    M: PALETTE.torchMetal,
+    g: PALETTE.pillarGold,
     r: PALETTE.flameRed,
-    o: PALETTE.flameOrange,
+    a: PALETTE.flameOrange,
     y: PALETTE.flameYellow,
+    h: '#fff9d6',
   };
 
   drawPixelGrid(
     scene,
     'torch_0',
     [
-      '....yy....',
-      '...yoyy...',
-      '...roor...',
-      '..rroorr..',
-      '...roor...',
-      '...mmmm...',
-      '....ww....',
-      '....wd....',
-      '....wd....',
-      '....wd....',
-      '....dd....',
-      '..........',
+      '.....hy...',
+      '....hyay..',
+      '...yaaay..',
+      '..rrahyar.',
+      '..rraaarr.',
+      '..omMMmmo.',
+      '...omggo..',
+      '....owdo..',
+      '....owdo..',
+      '....owdo..',
+      '....oddo..',
+      '.....oo...',
     ],
     torchPalette,
     2
@@ -712,18 +913,18 @@ function generateHeroAndEnvironment(scene: Phaser.Scene): void {
     scene,
     'torch_1',
     [
-      '...yy.....',
-      '...yoy....',
-      '..rroor...',
-      '...roorr..',
-      '...roor...',
-      '...mmmm...',
-      '....ww....',
-      '....wd....',
-      '....wd....',
-      '....wd....',
-      '....dd....',
-      '..........',
+      '....yh....',
+      '...yayh...',
+      '..ryaaar..',
+      '..rayhar..',
+      '..rraaarr.',
+      '..omMMmmo.',
+      '...omggo..',
+      '....owdo..',
+      '....owdo..',
+      '....owdo..',
+      '....oddo..',
+      '.....oo...',
     ],
     torchPalette,
     2
@@ -733,10 +934,11 @@ function generateHeroAndEnvironment(scene: Phaser.Scene): void {
     const tex = scene.textures.createCanvas('torch_glow', 176, 176);
     if (tex) {
       const ctx = tex.getContext();
-      const grad = ctx.createRadialGradient(88, 88, 8, 88, 88, 88);
-      grad.addColorStop(0, 'rgba(255, 165, 65, 0.34)');
-      grad.addColorStop(0.5, 'rgba(255, 102, 32, 0.12)');
-      grad.addColorStop(1, 'rgba(255, 80, 20, 0)');
+      const grad = ctx.createRadialGradient(88, 88, 6, 88, 88, 88);
+      grad.addColorStop(0, 'rgba(255, 206, 112, 0.40)');
+      grad.addColorStop(0.35, 'rgba(255, 148, 54, 0.22)');
+      grad.addColorStop(0.68, 'rgba(224, 92, 34, 0.08)');
+      grad.addColorStop(1, 'rgba(200, 68, 20, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 176, 176);
       tex.refresh();
@@ -747,10 +949,11 @@ function generateHeroAndEnvironment(scene: Phaser.Scene): void {
     const tex = scene.textures.createCanvas('vignette', 960, 540);
     if (tex) {
       const ctx = tex.getContext();
-      const grad = ctx.createRadialGradient(480, 270, 190, 480, 270, 560);
+      const grad = ctx.createRadialGradient(480, 270, 175, 480, 270, 560);
       grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      grad.addColorStop(0.7, 'rgba(7, 5, 14, 0.24)');
-      grad.addColorStop(1, 'rgba(5, 3, 10, 0.62)');
+      grad.addColorStop(0.62, 'rgba(8, 5, 14, 0.22)');
+      grad.addColorStop(0.88, 'rgba(6, 4, 11, 0.52)');
+      grad.addColorStop(1, 'rgba(4, 2, 8, 0.72)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 960, 540);
       tex.refresh();

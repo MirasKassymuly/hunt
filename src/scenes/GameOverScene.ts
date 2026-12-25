@@ -4,6 +4,11 @@ import {
   HERO_CLASSES,
   type HeroClassId,
 } from '../config/Classes';
+import {
+  PALETTE,
+  drawOrnamentalRule,
+  drawReliquaryFrame,
+} from '../config/Palette';
 import { metaProgression, type RunRewardReport } from '../state/MetaProgression';
 import { soundFX } from '../assets/SoundFX';
 
@@ -48,31 +53,59 @@ export class GameOverScene extends Phaser.Scene {
     this.input.setDefaultCursor('default');
 
     const extracted = Boolean(this.summary.extracted);
-    this.add.rectangle(480, 270, 960, 540, 0x07050d, 0.9);
+
+    // Subtle crypt stone backdrop + obsidian veil + vignette
+    this.add.tileSprite(0, 0, 960, 540, 'crypt_floor').setOrigin(0, 0).setDepth(0);
+    this.add.rectangle(480, 270, 960, 540, PALETTE.uiObsidianDeep, 0.82).setDepth(1);
+    this.add.image(480, 270, 'vignette').setDepth(2);
+
+    // Main Chronicle / Reliquary Ledger Plaque
+    const ledgerW = 612;
+    const ledgerH = 478;
     this.add
-      .rectangle(480, 270, 600, 472, 0x120e1c, 0.96)
-      .setStrokeStyle(2, extracted ? 0x4cc9f0 : 0x732033, 1);
+      .rectangle(480, 270, ledgerW, ledgerH, PALETTE.uiPanelBg, 0.96)
+      .setStrokeStyle(2, extracted ? PALETTE.uiGoldBrass : PALETTE.uiCrimson, 1)
+      .setDepth(3);
+
+    const ledgerGfx = this.add.graphics().setDepth(5);
+    drawReliquaryFrame(ledgerGfx, 480, 270, ledgerW, ledgerH, {
+      cornerSize: 15,
+      brassColor: extracted ? PALETTE.uiGoldBright : PALETTE.uiGoldBrass,
+      accentColor: PALETTE.uiGoldBright,
+      innerRule: true,
+    });
 
     this.add
-      .text(480, 64, extracted ? 'ЗАБЕГ ЗАВЕРШЁН' : 'ВЫ ПАЛИ В СКЛЕПЕ', {
+      .text(480, 62, extracted ? 'ХРОНИКА ЗАБЕГА' : 'ВЫ ПАЛИ В СКЛЕПЕ', {
         fontFamily: 'monospace',
         fontSize: '26px',
         fontStyle: 'bold',
-        color: extracted ? '#7cf0ff' : '#ff4d6d',
-        stroke: '#08060d',
+        color: extracted ? PALETTE.uiGoldHex : PALETTE.uiCrimsonHex,
+        stroke: '#090610',
         strokeThickness: 5,
+        shadow: {
+          offsetX: 0,
+          offsetY: 2,
+          color: extracted ? '#523c14' : '#5e0f1e',
+          blur: 8,
+          fill: true,
+        },
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(6);
 
     if (this.reward.isNewBestTime && this.summary.elapsedSec >= 5) {
       this.add
-        .text(480, 90, '★ НОВЫЙ РЕКОРД ВЫЖИВАНИЯ! ★', {
+        .text(480, 88, '★ НОВЫЙ РЕКОРД ВЫЖИВАНИЯ! ★', {
           fontFamily: 'monospace',
           fontSize: '12px',
           fontStyle: 'bold',
-          color: '#ffe066',
+          color: PALETTE.uiGoldHex,
         })
-        .setOrigin(0.5);
+        .setOrigin(0.5)
+        .setDepth(5);
+    } else {
+      drawOrnamentalRule(ledgerGfx, 480, 88, 220, PALETTE.uiGoldBrass, 0.78);
     }
 
     const totalSec = Math.floor(this.summary.elapsedSec);
@@ -80,82 +113,109 @@ export class GameOverScene extends Phaser.Scene {
     const secs = String(totalSec % 60).padStart(2, '0');
     const heroDef = HERO_CLASSES[this.summary.classId];
 
-    // Run summary box
+    // Run summary ledger section with hero portrait
     this.add
-      .rectangle(480, 146, 536, 74, 0x191329, 0.9)
-      .setStrokeStyle(1, 0x3b3154);
+      .rectangle(480, 146, 548, 76, PALETTE.uiPanelCard, 0.94)
+      .setStrokeStyle(1, PALETTE.uiGoldDark)
+      .setDepth(4);
 
-    this.add.text(
-      232,
-      120,
-      `Класс:  ${heroDef.name}\nВремя:  ${mins}:${secs}`,
-      {
-        fontFamily: 'monospace',
-        fontSize: '13px',
-        color: '#ede4ff',
-        lineSpacing: 8,
-      }
-    );
-
-    this.add.text(
-      496,
-      120,
-      `Убийства: ${this.summary.kills} (Боссы: ${this.summary.bossKills})\nУровень забега: ${this.summary.level}`,
-      {
-        fontFamily: 'monospace',
-        fontSize: '13px',
-        color: '#ede4ff',
-        lineSpacing: 8,
-      }
-    );
-
-    // Rewards box (Gold + Hunter Meta-XP + Class Mastery XP)
     this.add
-      .rectangle(480, 290, 536, 190, 0x191329, 0.95)
-      .setStrokeStyle(1, 0x5c4385);
+      .rectangle(244, 146, 54, 58, PALETTE.uiObsidianDeep, 0.96)
+      .setStrokeStyle(1, heroDef.accentColor, 0.85)
+      .setDepth(5);
+    this.add.circle(244, 146, 20, heroDef.accentColor, 0.16).setDepth(5);
+    this.add.image(244, 146, heroDef.idleTexture).setScale(1.08).setDepth(6);
+
+    this.add
+      .text(
+        282,
+        122,
+        `Класс:  ${heroDef.name}\nВремя:  ${mins}:${secs}`,
+        {
+          fontFamily: 'monospace',
+          fontSize: '13px',
+          color: PALETTE.uiParchmentHex,
+          lineSpacing: 8,
+        }
+      )
+      .setDepth(5);
+
+    this.add
+      .text(
+        506,
+        122,
+        `Убийства: ${this.summary.kills} (Боссы: ${this.summary.bossKills})\nУровень забега: ${this.summary.level}`,
+        {
+          fontFamily: 'monospace',
+          fontSize: '13px',
+          color: PALETTE.uiParchmentHex,
+          lineSpacing: 8,
+        }
+      )
+      .setDepth(5);
+
+    // Rewards ledger section (Gold + Hunter Meta-XP + Class Mastery XP)
+    this.add
+      .rectangle(480, 290, 548, 192, PALETTE.uiPanelCard, 0.95)
+      .setStrokeStyle(1, PALETTE.uiGoldMid)
+      .setDepth(4);
+    drawReliquaryFrame(ledgerGfx, 480, 290, 548, 192, {
+      cornerSize: 8,
+      innerRule: false,
+      brassColor: PALETTE.uiGoldMid,
+    });
 
     this.add
       .text(480, 210, 'ДОБЫЧА И ПРОГРЕСС', {
         fontFamily: 'monospace',
         fontSize: '13px',
         fontStyle: 'bold',
-        color: '#ffd166',
+        color: PALETTE.uiGoldHex,
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(5);
 
-    this.add.text(
-      232,
-      226,
-      `Золото: +${this.reward.totalGoldEarned}g  (собрано ${this.reward.goldCollected} + награда ${this.reward.goldBonus})   |   Казна: ${metaProgression.save.gold}g`,
-      {
-        fontFamily: 'monospace',
-        fontSize: '11px',
-        color: '#ffe066',
-      }
-    );
+    this.add
+      .text(
+        228,
+        226,
+        `Золото: +${this.reward.totalGoldEarned}g  (собрано ${this.reward.goldCollected} + награда ${this.reward.goldBonus})   |   Казна: ${metaProgression.save.gold}g`,
+        {
+          fontFamily: 'monospace',
+          fontSize: '11px',
+          color: PALETTE.uiGoldHex,
+        }
+      )
+      .setDepth(5);
 
     // 1. Account Hunter Meta-XP bar
     const metaLvlUp = this.reward.newMetaLevel > this.reward.prevMetaLevel;
-    this.add.text(
-      232,
-      252,
-      metaLvlUp
-        ? `Охотник: +${this.reward.metaXpEarned} XP  (УР. ${this.reward.prevMetaLevel} → ${this.reward.newMetaLevel}!)`
-        : `Охотник: +${this.reward.metaXpEarned} XP  (УР. ${this.reward.newMetaLevel})`,
-      {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        fontStyle: metaLvlUp ? 'bold' : 'normal',
-        color: metaLvlUp ? '#7cf0ff' : '#d8b4fe',
-      }
-    );
+    this.add
+      .text(
+        228,
+        252,
+        metaLvlUp
+          ? `Охотник: +${this.reward.metaXpEarned} XP  (УР. ${this.reward.prevMetaLevel} → ${this.reward.newMetaLevel}!)`
+          : `Охотник: +${this.reward.metaXpEarned} XP  (УР. ${this.reward.newMetaLevel})`,
+        {
+          fontFamily: 'monospace',
+          fontSize: '12px',
+          fontStyle: metaLvlUp ? 'bold' : 'normal',
+          color: metaLvlUp ? PALETTE.uiCyanHex : PALETTE.uiParchmentHex,
+        }
+      )
+      .setDepth(5);
 
-    const barW = 492;
-    this.add.rectangle(480, 276, barW, 11, 0x100c1a).setStrokeStyle(1, 0x524470);
+    const barW = 504;
+    this.add
+      .rectangle(480, 276, barW, 11, PALETTE.uiTrough)
+      .setStrokeStyle(1, PALETTE.uiGoldDark)
+      .setDepth(5);
     const metaFill = this.add
-      .rectangle(480 - barW / 2 + 1, 276, barW - 2, 9, 0x9d4edd)
+      .rectangle(480 - barW / 2 + 1, 276, barW - 2, 9, PALETTE.xpCyan)
       .setOrigin(0, 0.5)
-      .setScale(0, 1);
+      .setScale(0, 1)
+      .setDepth(6);
 
     this.tweens.add({
       targets: metaFill,
@@ -169,12 +229,13 @@ export class GameOverScene extends Phaser.Scene {
     });
 
     this.add
-      .text(726, 253, `${this.reward.newMetaXp}/${this.reward.newMetaXpRequired} XP`, {
+      .text(732, 253, `${this.reward.newMetaXp}/${this.reward.newMetaXpRequired} XP`, {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: '#a99cc4',
+        color: PALETTE.uiParchmentMutedHex,
       })
-      .setOrigin(1, 0);
+      .setOrigin(1, 0)
+      .setDepth(5);
 
     // 2. Class Mastery XP bar
     const clsLvlUp = this.reward.newClassLevel > this.reward.prevClassLevel;
@@ -185,18 +246,24 @@ export class GameOverScene extends Phaser.Scene {
         ? `Мастерство (${heroDef.name}): +${this.reward.classXpEarned} XP  (УР. ${this.reward.prevClassLevel} → ${this.reward.newClassLevel}!)`
         : `Мастерство (${heroDef.name}): +${this.reward.classXpEarned} XP  (УР. ${this.reward.newClassLevel})`;
 
-    this.add.text(232, 300, clsText, {
-      fontFamily: 'monospace',
-      fontSize: '12px',
-      fontStyle: clsLvlUp ? 'bold' : 'normal',
-      color: clsLvlUp ? '#6bf28f' : '#a7e8ff',
-    });
+    this.add
+      .text(228, 300, clsText, {
+        fontFamily: 'monospace',
+        fontSize: '12px',
+        fontStyle: clsLvlUp ? 'bold' : 'normal',
+        color: clsLvlUp ? PALETTE.uiEmeraldHex : PALETTE.uiGoldMutedHex,
+      })
+      .setDepth(5);
 
-    this.add.rectangle(480, 324, barW, 11, 0x100c1a).setStrokeStyle(1, 0x524470);
+    this.add
+      .rectangle(480, 324, barW, 11, PALETTE.uiTrough)
+      .setStrokeStyle(1, PALETTE.uiGoldDark)
+      .setDepth(5);
     const clsFill = this.add
       .rectangle(480 - barW / 2 + 1, 324, barW - 2, 9, heroDef.accentColor)
       .setOrigin(0, 0.5)
-      .setScale(0, 1);
+      .setScale(0, 1)
+      .setDepth(6);
 
     this.tweens.add({
       targets: clsFill,
@@ -214,12 +281,13 @@ export class GameOverScene extends Phaser.Scene {
 
     if (!isMasterMax) {
       this.add
-        .text(726, 301, `${this.reward.newClassXp}/${this.reward.newClassXpRequired} XP`, {
+        .text(732, 301, `${this.reward.newClassXp}/${this.reward.newClassXpRequired} XP`, {
           fontFamily: 'monospace',
           fontSize: '10px',
-          color: '#a99cc4',
+          color: PALETTE.uiParchmentMutedHex,
         })
-        .setOrigin(1, 0);
+        .setOrigin(1, 0)
+        .setDepth(5);
     }
 
     // Unlock callout banners
@@ -230,59 +298,70 @@ export class GameOverScene extends Phaser.Scene {
           fontFamily: 'monospace',
           fontSize: '12px',
           fontStyle: 'bold',
-          color: '#6bf28f',
+          color: PALETTE.uiEmeraldHex,
           align: 'center',
-          stroke: '#08060d',
+          stroke: '#090610',
           strokeThickness: 3,
         })
-        .setOrigin(0.5);
+        .setOrigin(0.5)
+        .setDepth(5);
     }
 
-    // Buttons
+    drawOrnamentalRule(ledgerGfx, 480, 412, 236, PALETTE.uiGoldDark, 0.72);
+
+    // Stylized Gothic CTA Buttons
     const retryBtn = this.add
-      .rectangle(360, 458, 218, 42, 0x3a255e)
-      .setStrokeStyle(2, 0x7cf0ff)
+      .rectangle(356, 456, 224, 42, PALETTE.uiCrimsonDark)
+      .setStrokeStyle(2, PALETTE.uiGoldBright)
+      .setDepth(5)
       .setInteractive({ useHandCursor: true });
 
     const retryLabel = this.add
-      .text(360, 458, 'НОВЫЙ ЗАБЕГ [ENTER]', {
+      .text(356, 456, 'НОВЫЙ ЗАБЕГ [ENTER]', {
         fontFamily: 'monospace',
         fontSize: '13px',
         fontStyle: 'bold',
-        color: '#ffffff',
+        color: PALETTE.uiParchmentHex,
+        stroke: '#090610',
+        strokeThickness: 2,
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(6);
 
     const menuBtn = this.add
-      .rectangle(600, 458, 218, 42, 0x2a1f3d)
-      .setStrokeStyle(2, 0xffd166)
+      .rectangle(604, 456, 224, 42, PALETTE.uiPanelCard)
+      .setStrokeStyle(2, PALETTE.uiGoldBrass)
+      .setDepth(5)
       .setInteractive({ useHandCursor: true });
 
     const menuLabel = this.add
-      .text(600, 458, 'ХАБ И ГЕРОИ [ESC]', {
+      .text(604, 456, 'ХАБ И ГЕРОИ [ESC]', {
         fontFamily: 'monospace',
         fontSize: '13px',
         fontStyle: 'bold',
-        color: '#ffe066',
+        color: PALETTE.uiGoldHex,
+        stroke: '#090610',
+        strokeThickness: 2,
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(6);
 
     retryBtn.on('pointerover', () => {
-      retryBtn.setFillStyle(0x523585);
-      retryLabel.setColor('#7cf0ff');
+      retryBtn.setFillStyle(PALETTE.uiCrimsonHover);
+      retryLabel.setColor(PALETTE.uiGoldHex);
     });
     retryBtn.on('pointerout', () => {
-      retryBtn.setFillStyle(0x3a255e);
-      retryLabel.setColor('#ffffff');
+      retryBtn.setFillStyle(PALETTE.uiCrimsonDark);
+      retryLabel.setColor(PALETTE.uiParchmentHex);
     });
 
     menuBtn.on('pointerover', () => {
-      menuBtn.setFillStyle(0x412f61);
-      menuLabel.setColor('#ffffff');
+      menuBtn.setFillStyle(PALETTE.uiPanelHover);
+      menuLabel.setColor(PALETTE.uiParchmentHex);
     });
     menuBtn.on('pointerout', () => {
-      menuBtn.setFillStyle(0x2a1f3d);
-      menuLabel.setColor('#ffe066');
+      menuBtn.setFillStyle(PALETTE.uiPanelCard);
+      menuLabel.setColor(PALETTE.uiGoldHex);
     });
 
     const restart = () => {

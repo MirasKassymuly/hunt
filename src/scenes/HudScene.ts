@@ -1,4 +1,9 @@
 import Phaser from 'phaser';
+import {
+  PALETTE,
+  drawOrnamentalRule,
+  drawReliquaryFrame,
+} from '../config/Palette';
 import type { PlayerHudSnapshot } from '../entities/Player';
 import type { BossHudInfo } from '../systems/EnemyPool';
 import { userSettings } from '../state/Settings';
@@ -102,42 +107,51 @@ export class HudScene extends Phaser.Scene {
     this.bossMarkerArrow = this.add.triangle(4, 0, -6, -6, -6, 6, 7, 0, 0xff3355);
     this.bossOffscreenMarker.add([this.bossMarkerBg, this.bossMarkerArrow]);
 
-    // Full-width XP bar at top edge
-    this.add.rectangle(480, 6, 960, 12, 0x100c1a, 0.92).setDepth(15);
+    // Full-width XP bar at top edge (Obsidian trough + tarnished gold hairline)
+    this.add.rectangle(480, 6, 960, 12, PALETTE.uiObsidianDeep, 0.94).setDepth(15);
     this.xpBarFill = this.add
-      .rectangle(0, 6, 960, 8, 0x4cc9f0)
+      .rectangle(0, 6, 960, 8, PALETTE.xpCyan)
       .setOrigin(0, 0.5)
       .setScale(0, 1)
       .setDepth(16);
 
+    // Single static Graphics layer for all Obsidian Reliquary HUD brass ornaments (Zero-GC)
+    const hudOrnaments = this.add.graphics().setDepth(14);
+    hudOrnaments.lineStyle(1, PALETTE.uiGoldDark, 0.85);
+    hudOrnaments.lineBetween(0, 12, 960, 12);
+
     const padX = 18;
     const topY = 22;
 
-    // Top-left combat status panel
+    // Top-left combat status panel (Obsidian Reliquary)
     this.add
-      .rectangle(padX + 118, topY + 66, 240, 134, 0x0b0912, 0.74)
-      .setStrokeStyle(1, 0x3b3154, 0.9)
+      .rectangle(padX + 118, topY + 66, 240, 134, PALETTE.uiPanelBg, 0.88)
+      .setStrokeStyle(1, PALETTE.uiGoldMid, 0.92)
       .setDepth(10);
+    drawReliquaryFrame(hudOrnaments, padX + 118, topY + 66, 240, 134, {
+      cornerSize: 9,
+      innerRule: false,
+    });
 
     this.levelText = this.add
       .text(padX + 8, topY + 5, 'HUNT  •  LVL 1', {
         fontFamily: 'monospace',
         fontSize: '14px',
         fontStyle: 'bold',
-        color: '#f0e6ff',
-        stroke: '#08060d',
+        color: PALETTE.uiParchmentHex,
+        stroke: '#090610',
         strokeThickness: 3,
       })
       .setDepth(11);
 
-    // HP Bar
+    // HP Bar (Velvet blood-crimson with antique brass border)
     this.add
-      .rectangle(padX + 118, topY + 34, 218, 14, 0x241019)
-      .setStrokeStyle(1, 0x6b2838)
+      .rectangle(padX + 118, topY + 34, 218, 14, 0x240c14)
+      .setStrokeStyle(1, PALETTE.uiGoldDark)
       .setDepth(11);
 
     this.hpBarFill = this.add
-      .rectangle(padX + 10, topY + 34, 216, 12, 0xe63946)
+      .rectangle(padX + 10, topY + 34, 216, 12, PALETTE.uiCrimson)
       .setOrigin(0, 0.5)
       .setDepth(12);
 
@@ -146,8 +160,8 @@ export class HudScene extends Phaser.Scene {
         fontFamily: 'monospace',
         fontSize: '11px',
         fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#08060d',
+        color: PALETTE.uiParchmentHex,
+        stroke: '#090610',
         strokeThickness: 2,
       })
       .setOrigin(0.5)
@@ -158,8 +172,8 @@ export class HudScene extends Phaser.Scene {
       .text(padX + 8, topY + 50, 'ПРИЦЕЛ [Q/TAB]: РУЧНОЙ', {
         fontFamily: 'monospace',
         fontSize: '11px',
-        color: '#7cf0ff',
-        stroke: '#08060d',
+        color: PALETTE.uiCyanHex,
+        stroke: '#090610',
         strokeThickness: 3,
       })
       .setDepth(11);
@@ -169,19 +183,19 @@ export class HudScene extends Phaser.Scene {
       .text(padX + 8, topY + 67, 'РЫВОК [SPACE]', {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: '#d4c9eb',
-        stroke: '#08060d',
+        color: PALETTE.uiParchmentMutedHex,
+        stroke: '#090610',
         strokeThickness: 2,
       })
       .setDepth(11);
 
     this.add
-      .rectangle(padX + 118, topY + 86, 218, 8, 0x181326)
-      .setStrokeStyle(1, 0x524470)
+      .rectangle(padX + 118, topY + 86, 218, 8, PALETTE.uiTrough)
+      .setStrokeStyle(1, PALETTE.uiGoldDark)
       .setDepth(11);
 
     this.dashBarFill = this.add
-      .rectangle(padX + 10, topY + 86, 216, 6, 0x6ce8ff)
+      .rectangle(padX + 10, topY + 86, 216, 6, PALETTE.xpCyan)
       .setOrigin(0, 0.5)
       .setDepth(12);
 
@@ -191,19 +205,19 @@ export class HudScene extends Phaser.Scene {
         fontFamily: 'monospace',
         fontSize: '10px',
         fontStyle: 'bold',
-        color: '#ffe066',
-        stroke: '#08060d',
+        color: PALETTE.uiGoldHex,
+        stroke: '#090610',
         strokeThickness: 2,
       })
       .setDepth(11);
 
     this.add
-      .rectangle(padX + 118, topY + 118, 218, 9, 0x1b1226)
-      .setStrokeStyle(1, 0x6e4d94)
+      .rectangle(padX + 118, topY + 118, 218, 9, PALETTE.uiTrough)
+      .setStrokeStyle(1, PALETTE.uiGoldMid)
       .setDepth(11);
 
     this.ultBarFill = this.add
-      .rectangle(padX + 10, topY + 118, 216, 7, 0xffd166)
+      .rectangle(padX + 10, topY + 118, 216, 7, PALETTE.uiGoldBright)
       .setOrigin(0, 0.5)
       .setDepth(12);
 
@@ -213,8 +227,8 @@ export class HudScene extends Phaser.Scene {
       const sx = padX + 20 + i * 44;
       const sy = topY + 156;
       const bg = this.add
-        .rectangle(sx, sy, 38, 38, 0x0b0912, 0.76)
-        .setStrokeStyle(1, 0x4b3f6b, 0.9)
+        .rectangle(sx, sy, 38, 38, PALETTE.uiPanelBg, 0.9)
+        .setStrokeStyle(1, PALETTE.uiGoldMid, 0.92)
         .setDepth(10)
         .setVisible(false);
       const icon = this.add.image(sx, sy - 2, 'icon_arcane_bolt').setScale(0.72).setDepth(11).setVisible(false);
@@ -223,8 +237,8 @@ export class HudScene extends Phaser.Scene {
           fontFamily: 'monospace',
           fontSize: '10px',
           fontStyle: 'bold',
-          color: '#ffe066',
-          stroke: '#08060d',
+          color: PALETTE.uiGoldHex,
+          stroke: '#090610',
           strokeThickness: 2,
         })
         .setOrigin(1, 1)
@@ -235,8 +249,8 @@ export class HudScene extends Phaser.Scene {
 
     // Unified live Class Passive status badge (shown for all 6 classes)
     this.classBadgeBg = this.add
-      .rectangle(padX + 110, topY + 194, 218, 22, 0x130e21, 0.86)
-      .setStrokeStyle(1, 0x6ce8ff, 0.9)
+      .rectangle(padX + 110, topY + 194, 218, 22, PALETTE.uiPanelBg, 0.9)
+      .setStrokeStyle(1, PALETTE.uiGoldBrass, 0.92)
       .setDepth(10)
       .setVisible(false);
     this.classBadgeText = this.add
@@ -244,25 +258,29 @@ export class HudScene extends Phaser.Scene {
         fontFamily: 'monospace',
         fontSize: '10px',
         fontStyle: 'bold',
-        color: '#f0e6ff',
+        color: PALETTE.uiParchmentHex,
       })
       .setOrigin(0.5)
       .setDepth(11)
       .setVisible(false);
 
-    // Top-center survival timer
+    // Top-center survival timer plaque (Obsidian Reliquary)
     this.add
-      .rectangle(480, topY + 18, 108, 30, 0x0b0912, 0.74)
-      .setStrokeStyle(1, 0x3b3154, 0.9)
+      .rectangle(480, topY + 18, 114, 30, PALETTE.uiPanelBg, 0.9)
+      .setStrokeStyle(1, PALETTE.uiGoldMid, 0.92)
       .setDepth(10);
+    drawReliquaryFrame(hudOrnaments, 480, topY + 18, 114, 30, {
+      cornerSize: 6,
+      innerRule: false,
+    });
 
     this.timerText = this.add
       .text(480, topY + 18, '00:00', {
         fontFamily: 'monospace',
         fontSize: '18px',
         fontStyle: 'bold',
-        color: '#f5ecff',
-        stroke: '#08060d',
+        color: PALETTE.uiParchmentHex,
+        stroke: '#090610',
         strokeThickness: 3,
       })
       .setOrigin(0.5)
@@ -271,19 +289,27 @@ export class HudScene extends Phaser.Scene {
     // Boss HUD 2.0 (380x42 bar, ghost damage trail, phase ticks, warning badge)
     this.bossContainer = this.add.container(480, topY + 57).setDepth(14).setVisible(false);
     this.bossBg = this.add
-      .rectangle(0, 0, 380, 42, 0x12081a, 0.88)
+      .rectangle(0, 0, 380, 42, PALETTE.uiPanelBg, 0.92)
       .setStrokeStyle(2, 0x9c27b0, 0.95);
+    const bossOrnaments = this.add.graphics();
+    drawReliquaryFrame(bossOrnaments, 0, 0, 380, 42, {
+      cornerSize: 8,
+      innerRule: false,
+      brassColor: PALETTE.uiGoldBrass,
+    });
     this.bossNameText = this.add
       .text(0, -10, 'ОГРОМНАЯ РУКА СКЕЛЕТА', {
         fontFamily: 'monospace',
         fontSize: '11px',
         fontStyle: 'bold',
-        color: '#f7d6ff',
-        stroke: '#08060d',
+        color: PALETTE.uiParchmentHex,
+        stroke: '#090610',
         strokeThickness: 2,
       })
       .setOrigin(0.5);
-    const bossBarBg = this.add.rectangle(0, 9, 356, 12, 0x26101c).setStrokeStyle(1, 0x732033);
+    const bossBarBg = this.add
+      .rectangle(0, 9, 356, 12, 0x210c16)
+      .setStrokeStyle(1, PALETTE.uiGoldDark);
     this.bossHpGhostFill = this.add
       .rectangle(-176, 9, 352, 8, 0xffffff, 0.88)
       .setOrigin(0, 0.5);
@@ -301,15 +327,15 @@ export class HudScene extends Phaser.Scene {
 
     this.bossWarningBadge = this.add.container(0, 32).setVisible(false);
     this.bossWarningBg = this.add
-      .rectangle(0, 0, 190, 18, 0x3b0b18, 0.94)
-      .setStrokeStyle(1.5, 0xffe066, 0.95);
+      .rectangle(0, 0, 190, 18, PALETTE.uiCrimsonDark, 0.96)
+      .setStrokeStyle(1.5, PALETTE.uiGoldBright, 0.95);
     this.bossWarningText = this.add
       .text(0, 0, '', {
         fontFamily: 'monospace',
         fontSize: '11px',
         fontStyle: 'bold',
-        color: '#ffe066',
-        stroke: '#08060d',
+        color: PALETTE.uiGoldHex,
+        stroke: '#090610',
         strokeThickness: 3,
       })
       .setOrigin(0.5);
@@ -317,6 +343,7 @@ export class HudScene extends Phaser.Scene {
 
     this.bossContainer.add([
       this.bossBg,
+      bossOrnaments,
       this.bossNameText,
       bossBarBg,
       this.bossHpGhostFill,
@@ -325,18 +352,22 @@ export class HudScene extends Phaser.Scene {
       this.bossWarningBadge,
     ]);
 
-    // Top-right stats & audio button
+    // Top-right stats & audio plaque (Obsidian Reliquary)
     this.add
-      .rectangle(960 - padX - 88, topY + 34, 176, 68, 0x0b0912, 0.74)
-      .setStrokeStyle(1, 0x3b3154, 0.9)
+      .rectangle(960 - padX - 88, topY + 34, 176, 68, PALETTE.uiPanelBg, 0.88)
+      .setStrokeStyle(1, PALETTE.uiGoldMid, 0.92)
       .setDepth(10);
+    drawReliquaryFrame(hudOrnaments, 960 - padX - 88, topY + 34, 176, 68, {
+      cornerSize: 8,
+      innerRule: false,
+    });
 
     this.killsText = this.add
       .text(960 - padX - 166, topY + 8, 'УБИЙСТВА: 0', {
         fontFamily: 'monospace',
         fontSize: '12px',
-        color: '#f0e6ff',
-        stroke: '#08060d',
+        color: PALETTE.uiParchmentHex,
+        stroke: '#090610',
         strokeThickness: 2,
       })
       .setDepth(11);
@@ -345,15 +376,15 @@ export class HudScene extends Phaser.Scene {
       .text(960 - padX - 166, topY + 26, 'ЗОЛОТО:   0', {
         fontFamily: 'monospace',
         fontSize: '12px',
-        color: '#ffd166',
-        stroke: '#08060d',
+        color: PALETTE.uiGoldHex,
+        stroke: '#090610',
         strokeThickness: 2,
       })
       .setDepth(11);
 
     const muteBtn = this.add
-      .rectangle(960 - padX - 88, topY + 54, 160, 20, 0x1a1529, 0.9)
-      .setStrokeStyle(1, 0x4b3f6b)
+      .rectangle(960 - padX - 88, topY + 54, 160, 20, PALETTE.uiPanelCard, 0.94)
+      .setStrokeStyle(1, PALETTE.uiGoldDark)
       .setDepth(11)
       .setInteractive({ useHandCursor: true });
 
@@ -361,7 +392,7 @@ export class HudScene extends Phaser.Scene {
       .text(960 - padX - 88, topY + 54, '[M] ЗВУК: ВКЛ', {
         fontFamily: 'monospace',
         fontSize: '11px',
-        color: '#d4c9eb',
+        color: PALETTE.uiParchmentMutedHex,
       })
       .setOrigin(0.5)
       .setDepth(12);
@@ -376,8 +407,8 @@ export class HudScene extends Phaser.Scene {
         fontFamily: 'monospace',
         fontSize: '21px',
         fontStyle: 'bold',
-        color: '#ff5c7a',
-        stroke: '#08060d',
+        color: PALETTE.uiCrimsonHex,
+        stroke: '#090610',
         strokeThickness: 5,
       })
       .setOrigin(0.5)
@@ -390,35 +421,39 @@ export class HudScene extends Phaser.Scene {
         fontFamily: 'monospace',
         fontSize: '20px',
         fontStyle: 'bold',
-        color: '#ffe066',
-        stroke: '#08060d',
+        color: PALETTE.uiGoldHex,
+        stroke: '#090610',
         strokeThickness: 5,
       })
       .setOrigin(0.5)
       .setDepth(25)
       .setAlpha(0);
 
-    // Pause overlay with live settings toggles
+    // Pause overlay with live settings toggles (Obsidian Reliquary modal)
     this.pauseOverlay = this.add.container(480, 270).setDepth(30).setVisible(false);
-    const pauseDim = this.add.rectangle(0, 0, 960, 540, 0x05030a, 0.72);
+    const pauseDim = this.add.rectangle(0, 0, 960, 540, 0x05030a, 0.78);
     const pauseCard = this.add
-      .rectangle(0, 0, 340, 286, 0x130e1f, 0.96)
-      .setStrokeStyle(2, 0x4b3f6b);
+      .rectangle(0, 0, 352, 294, PALETTE.uiPanelBg, 0.96)
+      .setStrokeStyle(2, PALETTE.uiGoldBrass);
+    const pauseOrnaments = this.add.graphics();
+    drawReliquaryFrame(pauseOrnaments, 0, 0, 352, 294, { cornerSize: 12 });
+    drawOrnamentalRule(pauseOrnaments, 0, -64, 128, PALETTE.uiGoldBrass, 0.8);
+
     const pauseTitle = this.add
       .text(0, -108, 'ПАУЗА', {
         fontFamily: 'monospace',
         fontSize: '28px',
         fontStyle: 'bold',
-        color: '#f5ecff',
-        stroke: '#08060d',
+        color: PALETTE.uiGoldHex,
+        stroke: '#090610',
         strokeThickness: 5,
       })
       .setOrigin(0.5);
     const pauseHint = this.add
-      .text(0, -76, 'Нажми ESC или P, чтобы продолжить', {
+      .text(0, -80, 'Нажми ESC или P, чтобы продолжить', {
         fontFamily: 'monospace',
         fontSize: '11px',
-        color: '#a99cc4',
+        color: PALETTE.uiParchmentMutedHex,
       })
       .setOrigin(0.5);
 
@@ -427,16 +462,22 @@ export class HudScene extends Phaser.Scene {
       onClick: () => void
     ): [Phaser.GameObjects.Rectangle, Phaser.GameObjects.Text] => {
       const btn = this.add
-        .rectangle(0, y, 276, 30, 0x1d162e)
-        .setStrokeStyle(1, 0x4b3f6b)
+        .rectangle(0, y, 280, 30, PALETTE.uiPanelCard)
+        .setStrokeStyle(1, PALETTE.uiGoldDark)
         .setInteractive({ useHandCursor: true });
       const label = this.add
         .text(0, y, '', {
           fontFamily: 'monospace',
           fontSize: '12px',
-          color: '#e5dcfa',
+          color: PALETTE.uiParchmentHex,
         })
         .setOrigin(0.5);
+      btn.on('pointerover', () => {
+        btn.setFillStyle(PALETTE.uiPanelHover).setStrokeStyle(1, PALETTE.uiGoldBrass);
+      });
+      btn.on('pointerout', () => {
+        btn.setFillStyle(PALETTE.uiPanelCard).setStrokeStyle(1, PALETTE.uiGoldDark);
+      });
       btn.on('pointerdown', () => {
         onClick();
         soundFX.play('toggle');
@@ -454,24 +495,24 @@ export class HudScene extends Phaser.Scene {
     this.refreshSettingLabels();
 
     const menuBtn = this.add
-      .rectangle(0, 98, 276, 36, 0x2c2045)
-      .setStrokeStyle(1, 0xffd166)
+      .rectangle(0, 98, 280, 36, PALETTE.uiCrimsonDark)
+      .setStrokeStyle(1.5, PALETTE.uiGoldBright)
       .setInteractive({ useHandCursor: true });
     const menuBtnText = this.add
       .text(0, 98, 'ЗАВЕРШИТЬ ЗАБЕГ (С ДОБЫЧЕЙ)', {
         fontFamily: 'monospace',
         fontSize: '12px',
         fontStyle: 'bold',
-        color: '#ffe066',
+        color: PALETTE.uiGoldHex,
       })
       .setOrigin(0.5);
     menuBtn.on('pointerover', () => {
-      menuBtn.setFillStyle(0x412f66);
-      menuBtnText.setColor('#ffffff');
+      menuBtn.setFillStyle(PALETTE.uiCrimsonHover);
+      menuBtnText.setColor(PALETTE.uiParchmentHex);
     });
     menuBtn.on('pointerout', () => {
-      menuBtn.setFillStyle(0x2c2045);
-      menuBtnText.setColor('#ffe066');
+      menuBtn.setFillStyle(PALETTE.uiCrimsonDark);
+      menuBtnText.setColor(PALETTE.uiGoldHex);
     });
     menuBtn.on('pointerdown', () => {
       soundFX.play('cardPick');
@@ -480,6 +521,7 @@ export class HudScene extends Phaser.Scene {
     this.pauseOverlay.add([
       pauseDim,
       pauseCard,
+      pauseOrnaments,
       pauseTitle,
       pauseHint,
       shakeBtn,
@@ -492,10 +534,10 @@ export class HudScene extends Phaser.Scene {
       menuBtnText,
     ]);
 
-    // Bottom control hints
+    // Bottom control hints strip (Obsidian Reliquary)
     this.add
-      .rectangle(480, 522, 760, 22, 0x0b0912, 0.66)
-      .setStrokeStyle(1, 0x2e2642, 0.8)
+      .rectangle(480, 522, 766, 22, PALETTE.uiPanelBg, 0.82)
+      .setStrokeStyle(1, PALETTE.uiGoldDark, 0.78)
       .setDepth(10);
 
     this.add
@@ -506,7 +548,7 @@ export class HudScene extends Phaser.Scene {
         {
           fontFamily: 'monospace',
           fontSize: '11px',
-          color: '#ada0c7',
+          color: PALETTE.uiParchmentMutedHex,
         }
       )
       .setOrigin(0.5)
@@ -629,7 +671,7 @@ export class HudScene extends Phaser.Scene {
     // HP & low-HP danger pulse
     const hpRatio = Phaser.Math.Clamp(snap.hp / Math.max(1, snap.maxHp), 0, 1);
     this.hpBarFill.setScale(hpRatio, 1);
-    this.hpBarFill.setFillStyle(hpRatio <= 0.3 ? 0xff2a3c : 0xe63946);
+    this.hpBarFill.setFillStyle(hpRatio <= 0.3 ? 0xff2a3c : PALETTE.uiCrimson);
     this.hpText.setText(`${snap.hp} / ${snap.maxHp}`);
 
     if (hpRatio <= 0.3 && snap.hp > 0 && !snap.paused) {
@@ -642,26 +684,28 @@ export class HudScene extends Phaser.Scene {
     // Aim & Dash
     const modeLabel = snap.aimMode === 'manual' ? 'РУЧНОЙ (ЛКМ)' : 'АВТО-ПРИЦЕЛ';
     this.aimModeText.setText(`ПРИЦЕЛ [Q/TAB]: ${modeLabel}`);
-    this.aimModeText.setColor(snap.aimMode === 'manual' ? '#7cf0ff' : '#ffd166');
+    this.aimModeText.setColor(snap.aimMode === 'manual' ? PALETTE.uiCyanHex : PALETTE.uiGoldHex);
 
     this.dashBarFill.setScale(snap.dashCooldownRatio, 1);
-    this.dashBarFill.setFillStyle(snap.dashCooldownRatio >= 1 ? 0x6ce8ff : 0x5c5175);
-    this.dashLabel.setColor(snap.dashCooldownRatio >= 1 ? '#f0e6ff' : '#85789e');
+    this.dashBarFill.setFillStyle(snap.dashCooldownRatio >= 1 ? PALETTE.xpCyan : 0x4f4663);
+    this.dashLabel.setColor(
+      snap.dashCooldownRatio >= 1 ? PALETTE.uiParchmentHex : PALETTE.uiParchmentDimHex
+    );
 
     // Ultimate bar
     const ult = snap.ultimate;
     this.ultBarFill.setScale(ult.isActive ? 1 : ult.cooldownRatio, 1);
     if (ult.isActive) {
-      this.ultBarFill.setFillStyle(0xff5c7a);
+      this.ultBarFill.setFillStyle(PALETTE.uiCrimsonBright);
       this.ultLabel.setText(`[E/ПКМ] ${ult.name.toUpperCase()}: АКТИВНО!`).setColor('#ff8fa3');
     } else if (ult.cooldownRatio >= 1) {
-      this.ultBarFill.setFillStyle(0xffd166);
-      this.ultLabel.setText(`[E/ПКМ] ${ult.name.toUpperCase()}: ГОТОВО`).setColor('#ffe066');
+      this.ultBarFill.setFillStyle(PALETTE.uiGoldBright);
+      this.ultLabel.setText(`[E/ПКМ] ${ult.name.toUpperCase()}: ГОТОВО`).setColor(PALETTE.uiGoldHex);
     } else {
-      this.ultBarFill.setFillStyle(0x6e4d94);
+      this.ultBarFill.setFillStyle(PALETTE.uiGoldDark);
       this.ultLabel
         .setText(`[E/ПКМ] ${ult.name.toUpperCase()} (${ult.cooldownLeftSec}с)`)
-        .setColor('#a99cc4');
+        .setColor(PALETTE.uiParchmentMutedHex);
     }
 
     // Timer MM:SS
@@ -676,7 +720,7 @@ export class HudScene extends Phaser.Scene {
 
     // Sound
     this.muteText.setText(snap.muted ? '[M] ЗВУК: ВЫКЛ' : '[M] ЗВУК: ВКЛ');
-    this.muteText.setColor(snap.muted ? '#85789e' : '#d4c9eb');
+    this.muteText.setColor(snap.muted ? PALETTE.uiParchmentDimHex : PALETTE.uiParchmentMutedHex);
 
     // Boss HUD 2.0 & off-screen directional pointer
     if (snap.boss) {

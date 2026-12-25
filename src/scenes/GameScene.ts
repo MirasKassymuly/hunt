@@ -116,10 +116,40 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0, 0)
       .setDepth(0);
 
-    // Arena outer border
+    // Ornate double-line obsidian-and-brass arena perimeter border
     const border = this.add.graphics().setDepth(2);
+    border.lineStyle(12, PALETTE.uiObsidianDeep, 0.92);
+    border.strokeRect(
+      worldBounds.x - 4,
+      worldBounds.y - 4,
+      worldBounds.width + 8,
+      worldBounds.height + 8
+    );
     border.lineStyle(6, PALETTE.wallBorder, 1);
     border.strokeRect(worldBounds.x, worldBounds.y, worldBounds.width, worldBounds.height);
+    border.lineStyle(2, PALETTE.wallBorderBrass, 0.72);
+    border.strokeRect(
+      worldBounds.x + 6,
+      worldBounds.y + 6,
+      worldBounds.width - 12,
+      worldBounds.height - 12
+    );
+
+    // Subtle gothic corner brackets at the four corners of the arena
+    const cornerLen = 36;
+    const bx0 = worldBounds.x + 10;
+    const by0 = worldBounds.y + 10;
+    const bx1 = worldBounds.x + worldBounds.width - 10;
+    const by1 = worldBounds.y + worldBounds.height - 10;
+    border.lineStyle(3, PALETTE.uiGoldBright, 0.78);
+    border.lineBetween(bx0, by0 + cornerLen, bx0, by0);
+    border.lineBetween(bx0, by0, bx0 + cornerLen, by0);
+    border.lineBetween(bx1 - cornerLen, by0, bx1, by0);
+    border.lineBetween(bx1, by0, bx1, by0 + cornerLen);
+    border.lineBetween(bx0, by1 - cornerLen, bx0, by1);
+    border.lineBetween(bx0, by1, bx0 + cornerLen, by1);
+    border.lineBetween(bx1 - cornerLen, by1, bx1, by1);
+    border.lineBetween(bx1, by1, bx1, by1 - cornerLen);
 
     // Pillars & flickering torches
     this.pillars = this.physics.add.staticGroup();
@@ -457,6 +487,14 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player.sprite, true, 0.14, 0.14);
     this.cameras.main.setZoom(1.25);
     this.cameraJuice = new CameraJuice(this);
+
+    // Subtle screen-space candlelit gothic vignette (scale 0.8 matches camera zoom 1.25)
+    this.add
+      .image(480, 270, 'vignette')
+      .setScrollFactor(0)
+      .setScale(0.8)
+      .setAlpha(0.36)
+      .setDepth(18);
 
     // Pixel crosshair & auto-aim lock ring
     this.input.setDefaultCursor('none');

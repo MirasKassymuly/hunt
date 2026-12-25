@@ -12,6 +12,11 @@ import {
   META_UPGRADE_IDS,
   type MetaUpgradeId,
 } from '../config/MetaConfig';
+import {
+  PALETTE,
+  drawOrnamentalRule,
+  drawReliquaryFrame,
+} from '../config/Palette';
 import { metaProgression } from '../state/MetaProgression';
 import { soundFX } from '../assets/SoundFX';
 
@@ -59,6 +64,7 @@ export class MenuScene extends Phaser.Scene {
   >();
 
   private inspPreviewFrame!: Phaser.GameObjects.Rectangle;
+  private inspAuraGlow!: Phaser.GameObjects.Arc;
   private inspPreview!: Phaser.GameObjects.Sprite;
   private inspName!: Phaser.GameObjects.Text;
   private inspRole!: Phaser.GameObjects.Text;
@@ -101,21 +107,21 @@ export class MenuScene extends Phaser.Scene {
     this.upgradeRows.clear();
     this.styleButtons = [];
 
-    // Crypt tiled background + vignette
+    // Crypt tiled background + candlelit vignette
     this.add.tileSprite(0, 0, 960, 540, 'crypt_floor').setOrigin(0, 0).setDepth(0);
-    this.add.rectangle(480, 270, 960, 540, 0x090710, 0.58).setDepth(1);
+    this.add.rectangle(480, 270, 960, 540, PALETTE.uiObsidianDeep, 0.56).setDepth(1);
     this.add.image(480, 270, 'vignette').setDepth(2);
 
-    for (const tx of [100, 860]) {
+    for (const tx of [92, 868]) {
       const glow = this.add
-        .image(tx, 46, 'torch_glow')
+        .image(tx, 38, 'torch_glow')
         .setDepth(2)
         .setBlendMode(Phaser.BlendModes.ADD);
-      const torch = this.add.sprite(tx, 42, 'torch_0').setDepth(4).setScale(1.1);
+      const torch = this.add.sprite(tx, 34, 'torch_0').setDepth(4).setScale(1.1);
       torch.play('torch_burn');
       this.tweens.add({
         targets: glow,
-        alpha: { from: 0.65, to: 1 },
+        alpha: { from: 0.68, to: 1 },
         scale: { from: 0.92, to: 1.08 },
         duration: 420,
         yoyo: true,
@@ -123,11 +129,12 @@ export class MenuScene extends Phaser.Scene {
       });
     }
 
-    this.buildHeader();
+    const staticOrnaments = this.add.graphics().setDepth(12);
+    this.buildHeader(staticOrnaments);
     this.buildTabBar();
     this.buildHeroesTab();
     this.buildAltarTab();
-    this.buildFooter();
+    this.buildFooter(staticOrnaments);
 
     this.refreshUI();
 
@@ -139,44 +146,79 @@ export class MenuScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-SPACE', () => this.startRun());
   }
 
-  private buildHeader(): void {
+  private buildHeader(ornaments: Phaser.GameObjects.Graphics): void {
     this.add
-      .text(480, 26, 'H U N T', {
+      .text(480, 19, 'H U N T', {
         fontFamily: 'monospace',
-        fontSize: '30px',
+        fontSize: '28px',
         fontStyle: 'bold',
-        color: '#f5ecff',
-        stroke: '#08060d',
+        color: PALETTE.uiParchmentHex,
+        stroke: '#090610',
         strokeThickness: 6,
+        shadow: {
+          offsetX: 0,
+          offsetY: 2,
+          color: '#8f2238',
+          blur: 8,
+          fill: true,
+        },
       })
       .setOrigin(0.5)
       .setDepth(10);
 
     this.add
-      .rectangle(480, 68, 908, 38, 0x110d1c, 0.9)
-      .setStrokeStyle(1, 0x3f3459)
+      .text(480, 41, 'ХРОНИКИ ПРОКЛЯТОГО СКЛЕПА', {
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: PALETTE.uiGoldMutedHex,
+        stroke: '#090610',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(10);
+
+    // Subtle gothic brass wings flanking the subtitle
+    ornaments.lineStyle(1, PALETTE.uiGoldBrass, 0.65);
+    ornaments.lineBetween(214, 41, 366, 41);
+    ornaments.lineBetween(594, 41, 746, 41);
+    ornaments.fillStyle(PALETTE.uiGoldBright, 0.85);
+    ornaments.fillRect(370, 39, 4, 4);
+    ornaments.fillRect(586, 39, 4, 4);
+
+    // Account Status Plaque (Obsidian Reliquary)
+    this.add
+      .rectangle(480, 71, 908, 36, PALETTE.uiPanelBg, 0.92)
+      .setStrokeStyle(1, PALETTE.uiGoldMid)
       .setDepth(9);
+    drawReliquaryFrame(ornaments, 480, 71, 908, 36, {
+      cornerSize: 8,
+      innerRule: false,
+    });
 
     this.metaLvlText = this.add
-      .text(40, 58, 'ОХОТНИК УР. 1', {
+      .text(40, 61, 'ОХОТНИК УР. 1', {
         fontFamily: 'monospace',
         fontSize: '12px',
         fontStyle: 'bold',
-        color: '#7cf0ff',
+        color: PALETTE.uiGoldHex,
       })
       .setDepth(10);
 
-    this.add.rectangle(136, 77, 190, 7, 0x1c162b).setStrokeStyle(1, 0x4c3f6e).setDepth(10);
+    this.add
+      .rectangle(136, 80, 190, 7, PALETTE.uiTrough)
+      .setStrokeStyle(1, PALETTE.uiGoldDark)
+      .setDepth(10);
     this.metaXpFill = this.add
-      .rectangle(42, 77, 188, 5, 0x9d4edd)
+      .rectangle(42, 80, 188, 5, PALETTE.xpCyan)
       .setOrigin(0, 0.5)
       .setDepth(11);
 
     this.metaXpText = this.add
-      .text(238, 72, '0 / 75 XP', {
+      .text(238, 75, '0 / 75 XP', {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: '#bfb3d9',
+        color: PALETTE.uiParchmentMutedHex,
       })
       .setDepth(10);
 
@@ -184,40 +226,40 @@ export class MenuScene extends Phaser.Scene {
     this.add
       .text(
         486,
-        68,
-        `РЕКОРД: ${formatTime(stats.bestTimeSec)}  |  УБИЙСТВ: ${stats.totalKills}  |  БОССОВ: ${stats.bossKills}`,
+        71,
+        `РЕКОРД: ${formatTime(stats.bestTimeSec)}  •  УБИЙСТВ: ${stats.totalKills}  •  БОССОВ: ${stats.bossKills}`,
         {
           fontFamily: 'monospace',
           fontSize: '11px',
-          color: '#b6a8d4',
+          color: PALETTE.uiParchmentMutedHex,
         }
       )
       .setOrigin(0.5)
       .setDepth(10);
 
     this.goldText = this.add
-      .text(804, 68, 'ЗОЛОТО: 0', {
+      .text(804, 71, 'ЗОЛОТО: 0', {
         fontFamily: 'monospace',
         fontSize: '14px',
         fontStyle: 'bold',
-        color: '#ffd166',
-        stroke: '#08060d',
+        color: PALETTE.uiGoldHex,
+        stroke: '#090610',
         strokeThickness: 3,
       })
       .setOrigin(1, 0.5)
       .setDepth(10);
 
     const muteBtn = this.add
-      .rectangle(872, 68, 102, 24, 0x1a1429, 0.95)
-      .setStrokeStyle(1, 0x4c3f6e)
+      .rectangle(872, 71, 102, 24, PALETTE.uiPanelCard, 0.96)
+      .setStrokeStyle(1, PALETTE.uiGoldDark)
       .setDepth(10)
       .setInteractive({ useHandCursor: true });
 
     this.muteText = this.add
-      .text(872, 68, '[M] ЗВУК: ВКЛ', {
+      .text(872, 71, '[M] ЗВУК: ВКЛ', {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: '#d4c9eb',
+        color: PALETTE.uiParchmentHex,
       })
       .setOrigin(0.5)
       .setDepth(11);
@@ -230,33 +272,33 @@ export class MenuScene extends Phaser.Scene {
 
   private buildTabBar(): void {
     this.heroesTabBtn = this.add
-      .rectangle(365, 106, 210, 28, 0x2b1f47)
-      .setStrokeStyle(1, 0x7cf0ff)
+      .rectangle(365, 107, 214, 26, PALETTE.uiPanelSelected)
+      .setStrokeStyle(1, PALETTE.uiGoldBright)
       .setDepth(10)
       .setInteractive({ useHandCursor: true });
 
     this.heroesTabLbl = this.add
-      .text(365, 106, 'ГЕРОИ И КЛАССЫ (6)', {
+      .text(365, 107, 'ГЕРОИ И КЛАССЫ (6)', {
         fontFamily: 'monospace',
         fontSize: '12px',
         fontStyle: 'bold',
-        color: '#ffffff',
+        color: PALETTE.uiParchmentHex,
       })
       .setOrigin(0.5)
       .setDepth(11);
 
     this.altarTabBtn = this.add
-      .rectangle(595, 106, 210, 28, 0x161124)
-      .setStrokeStyle(1, 0x3f3459)
+      .rectangle(595, 107, 214, 26, PALETTE.uiPanelBg)
+      .setStrokeStyle(1, PALETTE.uiGoldDark)
       .setDepth(10)
       .setInteractive({ useHandCursor: true });
 
     this.altarTabLbl = this.add
-      .text(595, 106, 'АЛТАРЬ УЛУЧШЕНИЙ', {
+      .text(595, 107, 'АЛТАРЬ УЛУЧШЕНИЙ', {
         fontFamily: 'monospace',
         fontSize: '12px',
         fontStyle: 'bold',
-        color: '#a99cc4',
+        color: PALETTE.uiParchmentMutedHex,
       })
       .setOrigin(0.5)
       .setDepth(11);
@@ -276,11 +318,13 @@ export class MenuScene extends Phaser.Scene {
 
   private buildHeroesTab(): void {
     this.heroesContainer = this.add.container(0, 0).setDepth(10);
+    const heroesGfx = this.add.graphics();
 
-    // Left panel: 2x3 Class Roster Grid
+    // Left panel: 2x3 Class Roster Grid (Obsidian Reliquary)
     const leftBg = this.add
-      .rectangle(206, 294, 360, 332, 0x110d1c, 0.88)
-      .setStrokeStyle(1, 0x3f3459);
+      .rectangle(206, 294, 360, 332, PALETTE.uiPanelBg, 0.91)
+      .setStrokeStyle(1, PALETTE.uiGoldMid);
+    drawReliquaryFrame(heroesGfx, 206, 294, 360, 332, { cornerSize: 11 });
     this.heroesContainer.add(leftBg);
 
     const tileW = 162;
@@ -298,35 +342,42 @@ export class MenuScene extends Phaser.Scene {
       const ty = startY + row * gapY;
 
       const bg = this.add
-        .rectangle(tx, ty, tileW, tileH, 0x191329, 0.94)
-        .setStrokeStyle(1, 0x453963)
+        .rectangle(tx, ty, tileW, tileH, PALETTE.uiPanelCard, 0.95)
+        .setStrokeStyle(1, PALETTE.uiDivider)
         .setInteractive({ useHandCursor: true });
+
+      // Subtle dark portrait alcove + faint class aura behind the 44x48 hero
+      const alcove = this.add
+        .rectangle(tx - 50, ty - 6, 52, 56, PALETTE.uiObsidianDeep, 0.85)
+        .setStrokeStyle(1, PALETTE.uiGoldDark, 0.55);
+
+      const tileAura = this.add.circle(tx - 50, ty - 6, 20, def.accentColor, 0.14);
 
       const iconSpr = this.add
         .sprite(tx - 50, ty - 6, def.idleTexture)
-        .setScale(1.25)
+        .setScale(1.12)
         .setTint(def.implemented ? 0xffffff : 0x504666);
 
-      const nameTxt = this.add.text(tx - 24, ty - 34, def.name, {
+      const nameTxt = this.add.text(tx - 20, ty - 34, def.name, {
         fontFamily: 'monospace',
         fontSize: '11px',
         fontStyle: 'bold',
-        color: def.implemented ? '#f2ebff' : '#85789e',
-        wordWrap: { width: 100 },
+        color: def.implemented ? PALETTE.uiParchmentHex : PALETTE.uiParchmentDimHex,
+        wordWrap: { width: 96 },
       });
 
-      const masteryLbl = this.add.text(tx - 24, ty + 4, 'Маст. Ур.1', {
+      const masteryLbl = this.add.text(tx - 20, ty + 4, 'Маст. Ур.1', {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: '#a7e8ff',
+        color: PALETTE.uiGoldMutedHex,
       });
 
       const badge = this.add
-        .text(tx, ty + 34, '', {
+        .text(tx, ty + 35, '', {
           fontFamily: 'monospace',
           fontSize: '10px',
           fontStyle: 'bold',
-          color: '#ffe066',
+          color: PALETTE.uiGoldHex,
         })
         .setOrigin(0.5);
 
@@ -339,87 +390,105 @@ export class MenuScene extends Phaser.Scene {
         this.refreshUI();
       });
 
-      this.heroesContainer.add([bg, iconSpr, nameTxt, masteryLbl, badge]);
+      this.heroesContainer.add([bg, alcove, tileAura, iconSpr, nameTxt, masteryLbl, badge]);
       this.rosterTiles.set(id, { bg, badge, masteryLbl });
     });
 
-    // Right panel: Hero Inspector (Mastery + Passive + Ultimate + 2 Styles + Action)
+    // Right panel: Hero Inspector Pedestal (Mastery + Passive + Ultimate + 2 Styles + Action)
     const rightX = 668;
     const rightBg = this.add
-      .rectangle(rightX, 294, 532, 332, 0x110d1c, 0.88)
-      .setStrokeStyle(1, 0x3f3459);
+      .rectangle(rightX, 294, 532, 332, PALETTE.uiPanelBg, 0.91)
+      .setStrokeStyle(1, PALETTE.uiGoldMid);
+    drawReliquaryFrame(heroesGfx, rightX, 294, 532, 332, { cornerSize: 11 });
     this.heroesContainer.add(rightBg);
 
+    // Gothic Hero Pedestal Portrait Frame (sized cleanly for 44x48 sprite @ 1.85x)
     this.inspPreviewFrame = this.add
-      .rectangle(454, 178, 66, 66, 0x0d0a17)
-      .setStrokeStyle(2, 0x6ce8ff);
-    this.inspPreview = this.add.sprite(454, 178, 'mage_0').setScale(1.75);
+      .rectangle(458, 186, 92, 96, PALETTE.uiObsidianDeep, 0.98)
+      .setStrokeStyle(2, PALETTE.uiGoldBrass);
+    drawReliquaryFrame(heroesGfx, 458, 186, 92, 96, {
+      cornerSize: 7,
+      innerRule: false,
+    });
+    this.inspAuraGlow = this.add.circle(458, 186, 36, 0x6ce8ff, 0.18);
+    const inspShadow = this.add.image(458, 221, 'shadow_medium').setScale(1.35).setAlpha(0.75);
+    this.inspPreview = this.add.sprite(458, 185, 'mage_0').setScale(1.85);
 
-    this.inspName = this.add.text(498, 144, '', {
+    this.inspName = this.add.text(516, 139, '', {
       fontFamily: 'monospace',
       fontSize: '17px',
       fontStyle: 'bold',
-      color: '#ffffff',
+      color: PALETTE.uiParchmentHex,
+      stroke: '#090610',
+      strokeThickness: 3,
     });
 
-    this.inspRole = this.add.text(498, 165, '', {
+    this.inspRole = this.add.text(516, 161, '', {
       fontFamily: 'monospace',
       fontSize: '11px',
-      color: '#a99cc4',
+      color: PALETTE.uiGoldMutedHex,
     });
 
-    this.inspMasteryLbl = this.add.text(498, 184, '', {
+    this.inspMasteryLbl = this.add.text(516, 180, '', {
       fontFamily: 'monospace',
       fontSize: '10px',
       fontStyle: 'bold',
-      color: '#7cf0ff',
+      color: PALETTE.uiCyanHex,
     });
 
-    const mBarBg = this.add.rectangle(664, 204, 332, 7, 0x1c162b).setStrokeStyle(1, 0x4c3f6e);
+    const mBarBg = this.add
+      .rectangle(716, 199, 400, 7, PALETTE.uiTrough)
+      .setStrokeStyle(1, PALETTE.uiGoldDark);
     this.inspMasteryFill = this.add
-      .rectangle(499, 204, 330, 5, 0x6ce8ff)
+      .rectangle(517, 199, 398, 5, PALETTE.xpCyan)
       .setOrigin(0, 0.5);
 
     this.inspPerks = this.add.text(
-      420,
-      216,
-      'Ур.2: 2-й стиль | Ур.3: Пассивка+ | Ур.4: -15% Ульта | Ур.5: +15% Статы',
+      516,
+      209,
+      'Ур.2: 2-й стиль • Ур.3: Пассивка+ • Ур.4: -15% Ульта • Ур.5: +15% Статы',
       {
         fontFamily: 'monospace',
         fontSize: '9px',
-        color: '#8f82ab',
+        color: PALETTE.uiParchmentDimHex,
+        wordWrap: { width: 404 },
       }
     );
 
-    this.inspPassive = this.add.text(420, 234, '', {
+    // Ornamental brass divider separating Pedestal Header from Class Kit
+    drawOrnamentalRule(heroesGfx, 668, 240, 236, PALETTE.uiGoldMid, 0.72);
+
+    this.inspPassive = this.add.text(418, 247, '', {
       fontFamily: 'monospace',
       fontSize: '10px',
-      color: '#d4c9eb',
-      wordWrap: { width: 494 },
+      color: PALETTE.uiParchmentHex,
+      wordWrap: { width: 500 },
     });
 
-    this.inspUltimate = this.add.text(420, 268, '', {
+    this.inspUltimate = this.add.text(418, 277, '', {
       fontFamily: 'monospace',
       fontSize: '10px',
-      color: '#ffe066',
-      wordWrap: { width: 494 },
+      color: PALETTE.uiGoldHex,
+      wordWrap: { width: 500 },
     });
 
-    this.inspStats = this.add.text(420, 302, '', {
+    this.inspStats = this.add.text(418, 307, '', {
       fontFamily: 'monospace',
       fontSize: '10px',
-      color: '#a7e8ff',
+      color: PALETTE.uiCyanHex,
     });
 
-    const stylesHeader = this.add.text(420, 322, 'СТИЛЬ СТАРТОВОГО ОРУЖИЯ:', {
+    const stylesHeader = this.add.text(418, 325, 'СТИЛЬ СТАРТОВОГО ОРУЖИЯ:', {
       fontFamily: 'monospace',
       fontSize: '10px',
       fontStyle: 'bold',
-      color: '#c9bddb',
+      color: PALETTE.uiGoldMutedHex,
     });
 
     this.heroesContainer.add([
       this.inspPreviewFrame,
+      this.inspAuraGlow,
+      inspShadow,
       this.inspPreview,
       this.inspName,
       this.inspRole,
@@ -438,30 +507,30 @@ export class MenuScene extends Phaser.Scene {
       const sx = 542 + i * 252;
       const sy = 374;
       const bg = this.add
-        .rectangle(sx, sy, 240, 74, 0x191329, 0.96)
-        .setStrokeStyle(1, 0x453963)
+        .rectangle(sx, sy, 240, 68, PALETTE.uiPanelCard, 0.96)
+        .setStrokeStyle(1, PALETTE.uiDivider)
         .setInteractive({ useHandCursor: true });
 
-      const title = this.add.text(sx - 110, sy - 30, '', {
+      const title = this.add.text(sx - 110, sy - 27, '', {
         fontFamily: 'monospace',
         fontSize: '11px',
         fontStyle: 'bold',
-        color: '#ffffff',
+        color: PALETTE.uiParchmentHex,
       });
 
-      const desc = this.add.text(sx - 110, sy - 14, '', {
+      const desc = this.add.text(sx - 110, sy - 11, '', {
         fontFamily: 'monospace',
         fontSize: '9px',
-        color: '#bfb3d9',
+        color: PALETTE.uiParchmentMutedHex,
         wordWrap: { width: 220 },
       });
 
       const state = this.add
-        .text(sx + 110, sy + 24, '', {
+        .text(sx + 110, sy + 22, '', {
           fontFamily: 'monospace',
           fontSize: '9px',
           fontStyle: 'bold',
-          color: '#6bf28f',
+          color: PALETTE.uiEmeraldHex,
         })
         .setOrigin(1, 0.5);
 
@@ -482,8 +551,8 @@ export class MenuScene extends Phaser.Scene {
 
     // Inspector Action button (Buy / Select / Selected)
     this.inspActionBtn = this.add
-      .rectangle(668, 434, 240, 32, 0x2c2045)
-      .setStrokeStyle(1, 0xffd166)
+      .rectangle(668, 434, 250, 32, PALETTE.uiPanelSelected)
+      .setStrokeStyle(1, PALETTE.uiGoldBrass)
       .setInteractive({ useHandCursor: true });
 
     this.inspActionText = this.add
@@ -491,7 +560,7 @@ export class MenuScene extends Phaser.Scene {
         fontFamily: 'monospace',
         fontSize: '12px',
         fontStyle: 'bold',
-        color: '#ffe066',
+        color: PALETTE.uiGoldHex,
       })
       .setOrigin(0.5);
 
@@ -510,15 +579,17 @@ export class MenuScene extends Phaser.Scene {
       }
     });
 
-    this.heroesContainer.add([this.inspActionBtn, this.inspActionText]);
+    this.heroesContainer.add([this.inspActionBtn, this.inspActionText, heroesGfx]);
   }
 
   private buildAltarTab(): void {
     this.altarContainer = this.add.container(0, 0).setDepth(10).setVisible(false);
+    const altarGfx = this.add.graphics();
 
     const panelBg = this.add
-      .rectangle(480, 294, 720, 332, 0x110d1c, 0.88)
-      .setStrokeStyle(1, 0x3f3459);
+      .rectangle(480, 294, 720, 332, PALETTE.uiPanelBg, 0.92)
+      .setStrokeStyle(1, PALETTE.uiGoldMid);
+    drawReliquaryFrame(altarGfx, 480, 294, 720, 332, { cornerSize: 12 });
     this.altarContainer.add(panelBg);
 
     META_UPGRADE_IDS.forEach((id, idx) => {
@@ -526,35 +597,38 @@ export class MenuScene extends Phaser.Scene {
       const ry = 158 + idx * 44;
 
       const rowBg = this.add
-        .rectangle(480, ry, 686, 38, 0x181226, 0.94)
-        .setStrokeStyle(1, 0x2f2647);
+        .rectangle(480, ry, 686, 38, PALETTE.uiPanelCard, 0.95)
+        .setStrokeStyle(1, PALETTE.uiGoldDark, 0.72);
 
+      const iconFrame = this.add
+        .rectangle(162, ry, 28, 28, PALETTE.uiObsidianDeep, 0.95)
+        .setStrokeStyle(1, PALETTE.uiGoldDark);
       const icon = this.add.image(162, ry, def.iconKey).setScale(0.72);
 
-      const name = this.add.text(192, ry - 12, def.name, {
+      const name = this.add.text(190, ry - 12, def.name, {
         fontFamily: 'monospace',
         fontSize: '13px',
         fontStyle: 'bold',
-        color: '#f2ebff',
+        color: PALETTE.uiParchmentHex,
       });
 
-      const desc = this.add.text(192, ry + 3, def.description, {
+      const desc = this.add.text(190, ry + 3, def.description, {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: '#a99cc4',
+        color: PALETTE.uiParchmentMutedHex,
       });
 
       const pips: Phaser.GameObjects.Rectangle[] = [];
       for (let p = 0; p < def.maxRank; p++) {
         const pip = this.add
-          .rectangle(578 + p * 18, ry, 12, 12, 0x2a223d)
-          .setStrokeStyle(1, 0x5c4d80);
+          .rectangle(578 + p * 18, ry, 12, 12, PALETTE.uiTrough)
+          .setStrokeStyle(1, PALETTE.uiGoldMid);
         pips.push(pip);
       }
 
       const btnBg = this.add
-        .rectangle(748, ry, 118, 28, 0x2c2242)
-        .setStrokeStyle(1, 0x62508a)
+        .rectangle(748, ry, 118, 28, PALETTE.uiPanelSelected)
+        .setStrokeStyle(1, PALETTE.uiGoldMid)
         .setInteractive({ useHandCursor: true });
 
       const btnText = this.add
@@ -562,7 +636,7 @@ export class MenuScene extends Phaser.Scene {
           fontFamily: 'monospace',
           fontSize: '12px',
           fontStyle: 'bold',
-          color: '#ffd166',
+          color: PALETTE.uiGoldHex,
         })
         .setOrigin(0.5);
 
@@ -575,37 +649,46 @@ export class MenuScene extends Phaser.Scene {
         }
       });
 
-      this.altarContainer.add([rowBg, icon, name, desc, ...pips, btnBg, btnText]);
+      this.altarContainer.add([rowBg, iconFrame, icon, name, desc, ...pips, btnBg, btnText]);
       this.upgradeRows.set(id, { pips, btnBg, btnText });
     });
+
+    this.altarContainer.add(altarGfx);
   }
 
-  private buildFooter(): void {
+  private buildFooter(ornaments: Phaser.GameObjects.Graphics): void {
     const startBtn = this.add
-      .rectangle(480, 498, 420, 44, 0x3b2463)
-      .setStrokeStyle(2, 0x7cf0ff)
+      .rectangle(480, 498, 466, 42, PALETTE.uiCrimsonDark)
+      .setStrokeStyle(2, PALETTE.uiGoldBright)
       .setDepth(10)
       .setInteractive({ useHandCursor: true });
 
+    drawReliquaryFrame(ornaments, 480, 498, 466, 42, {
+      cornerSize: 10,
+      brassColor: PALETTE.uiGoldBright,
+      accentColor: PALETTE.uiGoldBright,
+      innerRule: false,
+    });
+
     this.startBtnLabel = this.add
-      .text(480, 498, 'ВОЙТИ В СКЛЕП  [ENTER]', {
+      .text(480, 498, 'В БОЙ — НАЧАТЬ ОХОТУ  [ENTER]', {
         fontFamily: 'monospace',
-        fontSize: '14px',
+        fontSize: '13px',
         fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#08060d',
+        color: PALETTE.uiParchmentHex,
+        stroke: '#090610',
         strokeThickness: 3,
       })
       .setOrigin(0.5)
       .setDepth(11);
 
     startBtn.on('pointerover', () => {
-      startBtn.setFillStyle(0x52348a);
-      this.startBtnLabel.setColor('#7cf0ff');
+      startBtn.setFillStyle(PALETTE.uiCrimsonHover);
+      this.startBtnLabel.setColor(PALETTE.uiGoldHex);
     });
     startBtn.on('pointerout', () => {
-      startBtn.setFillStyle(0x3b2463);
-      this.startBtnLabel.setColor('#ffffff');
+      startBtn.setFillStyle(PALETTE.uiCrimsonDark);
+      this.startBtnLabel.setColor(PALETTE.uiParchmentHex);
     });
     startBtn.on('pointerdown', () => this.startRun());
 
@@ -613,7 +696,7 @@ export class MenuScene extends Phaser.Scene {
       .text(926, 514, '[Сброс прогресса]', {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: '#6b5e85',
+        color: PALETTE.uiParchmentDimHex,
       })
       .setOrigin(1, 0.5)
       .setDepth(10)
@@ -626,7 +709,7 @@ export class MenuScene extends Phaser.Scene {
         this.time.delayedCall(3000, () => {
           this.resetConfirm = false;
           if (resetText.active) {
-            resetText.setText('[Сброс прогресса]').setColor('#6b5e85');
+            resetText.setText('[Сброс прогресса]').setColor(PALETTE.uiParchmentDimHex);
           }
         });
       } else {
@@ -654,14 +737,14 @@ export class MenuScene extends Phaser.Scene {
     this.altarContainer.setVisible(!isHeroes);
 
     this.heroesTabBtn
-      .setFillStyle(isHeroes ? 0x2f214f : 0x161124)
-      .setStrokeStyle(1, isHeroes ? 0x7cf0ff : 0x3f3459);
-    this.heroesTabLbl.setColor(isHeroes ? '#ffffff' : '#a99cc4');
+      .setFillStyle(isHeroes ? PALETTE.uiPanelSelected : PALETTE.uiPanelBg)
+      .setStrokeStyle(1, isHeroes ? PALETTE.uiGoldBright : PALETTE.uiGoldDark);
+    this.heroesTabLbl.setColor(isHeroes ? PALETTE.uiGoldHex : PALETTE.uiParchmentMutedHex);
 
     this.altarTabBtn
-      .setFillStyle(!isHeroes ? 0x2f214f : 0x161124)
-      .setStrokeStyle(1, !isHeroes ? 0xffd166 : 0x3f3459);
-    this.altarTabLbl.setColor(!isHeroes ? '#ffe066' : '#a99cc4');
+      .setFillStyle(!isHeroes ? PALETTE.uiPanelSelected : PALETTE.uiPanelBg)
+      .setStrokeStyle(1, !isHeroes ? PALETTE.uiGoldBright : PALETTE.uiGoldDark);
+    this.altarTabLbl.setColor(!isHeroes ? PALETTE.uiGoldHex : PALETTE.uiParchmentMutedHex);
 
     // Update Roster Grid
     for (const id of HERO_CLASS_IDS) {
@@ -674,25 +757,25 @@ export class MenuScene extends Phaser.Scene {
       const mastery = metaProgression.getClassMastery(id);
 
       tile.masteryLbl.setText(def.implemented ? `Маст. Ур.${mastery.level}` : 'В разработке');
-      tile.masteryLbl.setColor(def.implemented ? '#a7e8ff' : '#6b5e85');
+      tile.masteryLbl.setColor(def.implemented ? PALETTE.uiGoldMutedHex : PALETTE.uiParchmentDimHex);
 
       if (!def.implemented) {
-        tile.bg.setFillStyle(focused ? 0x1f1930 : 0x120e1c, 0.8);
-        tile.bg.setStrokeStyle(focused ? 2 : 1, focused ? 0x7a6c99 : 0x2d2540);
-        tile.badge.setText('СКОРО').setColor('#85789e');
+        tile.bg.setFillStyle(focused ? PALETTE.uiPanelHover : PALETTE.uiPanelBg, 0.85);
+        tile.bg.setStrokeStyle(focused ? 2 : 1, focused ? PALETTE.uiGoldMid : PALETTE.uiDivider);
+        tile.badge.setText('СКОРО').setColor(PALETTE.uiParchmentDimHex);
       } else if (selected) {
-        tile.bg.setFillStyle(0x281e42, 0.98);
+        tile.bg.setFillStyle(PALETTE.uiPanelSelected, 0.98);
         tile.bg.setStrokeStyle(2, def.accentColor);
-        tile.badge.setText('✓ В БОЮ').setColor('#6bf28f');
+        tile.badge.setText('✓ В БОЮ').setColor(PALETTE.uiEmeraldHex);
       } else if (unlocked) {
-        tile.bg.setFillStyle(focused ? 0x251c3b : 0x191329, 0.94);
-        tile.bg.setStrokeStyle(focused ? 2 : 1, focused ? 0xffffff : 0x524470);
-        tile.badge.setText('ОТКРЫТ').setColor('#7cf0ff');
+        tile.bg.setFillStyle(focused ? PALETTE.uiPanelHover : PALETTE.uiPanelCard, 0.95);
+        tile.bg.setStrokeStyle(focused ? 2 : 1, focused ? PALETTE.uiGoldBright : PALETTE.uiGoldDark);
+        tile.badge.setText('ОТКРЫТ').setColor(PALETTE.uiCyanHex);
       } else {
         const cost = metaProgression.getClassGoldCost(id);
-        tile.bg.setFillStyle(focused ? 0x241a36 : 0x141021, 0.9);
-        tile.bg.setStrokeStyle(focused ? 2 : 1, focused ? 0xffd166 : 0x3b3154);
-        tile.badge.setText(cost ? `ЗАКРЫТ (${cost}g)` : 'ЗАКРЫТ').setColor('#ff5c7a');
+        tile.bg.setFillStyle(focused ? PALETTE.uiPanelHover : PALETTE.uiPanelBg, 0.92);
+        tile.bg.setStrokeStyle(focused ? 2 : 1, focused ? PALETTE.uiGoldBright : PALETTE.uiDivider);
+        tile.badge.setText(cost ? `ЗАКРЫТ (${cost}g)` : 'ЗАКРЫТ').setColor(PALETTE.uiCrimsonHex);
       }
     }
 
@@ -705,6 +788,7 @@ export class MenuScene extends Phaser.Scene {
     const fActiveStyleId = metaProgression.getSelectedStyleId(this.focusedClassId);
 
     this.inspPreviewFrame.setStrokeStyle(2, fDef.accentColor);
+    this.inspAuraGlow.setFillStyle(fDef.accentColor, fDef.implemented ? 0.2 : 0.06);
     this.inspPreview.setTexture(fDef.idleTexture);
     if (fDef.implemented) {
       this.inspPreview.clearTint();
@@ -780,39 +864,39 @@ export class MenuScene extends Phaser.Scene {
       ui.desc.setText(style.description);
 
       if (!fDef.implemented) {
-        ui.bg.setFillStyle(0x130f1e, 0.7).setStrokeStyle(1, 0x2e2542);
-        ui.state.setText('СКОРО').setColor('#75688f');
+        ui.bg.setFillStyle(PALETTE.uiPanelBg, 0.75).setStrokeStyle(1, PALETTE.uiDivider);
+        ui.state.setText('СКОРО').setColor(PALETTE.uiParchmentDimHex);
       } else if (!unlockedStyle) {
-        ui.bg.setFillStyle(0x151021, 0.85).setStrokeStyle(1, 0x3b3154);
-        ui.state.setText(`НУЖНО МАСТ. УР.${style.unlockMasteryLevel}`).setColor('#ff5c7a');
+        ui.bg.setFillStyle(PALETTE.uiPanelBg, 0.88).setStrokeStyle(1, PALETTE.uiDivider);
+        ui.state.setText(`НУЖНО МАСТ. УР.${style.unlockMasteryLevel}`).setColor(PALETTE.uiCrimsonHex);
       } else if (isChosen) {
-        ui.bg.setFillStyle(0x271e40, 1).setStrokeStyle(2, fDef.accentColor);
-        ui.state.setText('✓ АКТИВЕН').setColor('#6bf28f');
+        ui.bg.setFillStyle(PALETTE.uiPanelSelected, 1).setStrokeStyle(2, fDef.accentColor);
+        ui.state.setText('✓ АКТИВЕН').setColor(PALETTE.uiEmeraldHex);
       } else {
-        ui.bg.setFillStyle(0x191329, 0.94).setStrokeStyle(1, 0x524470);
-        ui.state.setText('ВЫБРАТЬ').setColor('#ffd166');
+        ui.bg.setFillStyle(PALETTE.uiPanelCard, 0.96).setStrokeStyle(1, PALETTE.uiGoldDark);
+        ui.state.setText('ВЫБРАТЬ').setColor(PALETTE.uiGoldHex);
       }
     });
 
     // Inspector Action button
     if (!fDef.implemented) {
-      this.inspActionBtn.setFillStyle(0x191426).setStrokeStyle(1, 0x3f3459);
-      this.inspActionText.setText('ДОСТУПЕН В СЛЕДУЮЩЕМ ШАГЕ').setColor('#85789e');
+      this.inspActionBtn.setFillStyle(PALETTE.uiPanelBg).setStrokeStyle(1, PALETTE.uiDivider);
+      this.inspActionText.setText('ДОСТУПЕН В СЛЕДУЮЩЕМ ШАГЕ').setColor(PALETTE.uiParchmentDimHex);
     } else if (fSelected) {
-      this.inspActionBtn.setFillStyle(0x1f3326).setStrokeStyle(1, 0x6bf28f);
-      this.inspActionText.setText('✓ ВЫБРАН ДЛЯ ЗАБЕГА').setColor('#6bf28f');
+      this.inspActionBtn.setFillStyle(0x182b20).setStrokeStyle(1, 0x7de89c);
+      this.inspActionText.setText('✓ ВЫБРАН ДЛЯ ЗАБЕГА').setColor(PALETTE.uiEmeraldHex);
     } else if (fUnlocked) {
-      this.inspActionBtn.setFillStyle(0x3a255e).setStrokeStyle(2, 0x7cf0ff);
-      this.inspActionText.setText('ВЫБРАТЬ КЛАСС').setColor('#ffffff');
+      this.inspActionBtn.setFillStyle(PALETTE.uiPanelSelected).setStrokeStyle(2, PALETTE.uiGoldBright);
+      this.inspActionText.setText('ВЫБРАТЬ КЛАСС').setColor(PALETTE.uiParchmentHex);
     } else {
       const cost = metaProgression.getClassGoldCost(this.focusedClassId);
       const canBuy = cost !== null && save.gold >= cost;
       this.inspActionBtn
-        .setFillStyle(canBuy ? 0x3d2b5e : 0x1a1526)
-        .setStrokeStyle(1, canBuy ? 0xffd166 : 0x4b3f6b);
+        .setFillStyle(canBuy ? PALETTE.uiCrimsonDark : PALETTE.uiPanelCard)
+        .setStrokeStyle(1, canBuy ? PALETTE.uiGoldBright : PALETTE.uiDivider);
       this.inspActionText
         .setText(cost !== null ? `КУПИТЬ КЛАСС ЗА ${cost}g` : fDef.unlockRule.label)
-        .setColor(canBuy ? '#ffe066' : '#85789e');
+        .setColor(canBuy ? PALETTE.uiGoldHex : PALETTE.uiParchmentDimHex);
     }
 
     // Update Altar rows
@@ -824,18 +908,18 @@ export class MenuScene extends Phaser.Scene {
       const canAfford = metaProgression.canAffordUpgrade(id);
 
       ui.pips.forEach((pip, i) => {
-        pip.setFillStyle(i < rank ? 0xffd166 : 0x251e36);
+        pip.setFillStyle(i < rank ? PALETTE.uiGoldBright : PALETTE.uiTrough);
       });
 
       if (nextCost === null) {
-        ui.btnBg.setFillStyle(0x1f2e24).setStrokeStyle(1, 0x40c057);
-        ui.btnText.setText('МАКС').setColor('#6bf28f');
+        ui.btnBg.setFillStyle(0x182b20).setStrokeStyle(1, 0x40c057);
+        ui.btnText.setText('МАКС').setColor(PALETTE.uiEmeraldHex);
       } else if (canAfford) {
-        ui.btnBg.setFillStyle(0x3a2a5e).setStrokeStyle(1, 0xffd166);
-        ui.btnText.setText(`${nextCost} g`).setColor('#ffe066');
+        ui.btnBg.setFillStyle(PALETTE.uiCrimsonDark).setStrokeStyle(1, PALETTE.uiGoldBright);
+        ui.btnText.setText(`${nextCost} g`).setColor(PALETTE.uiGoldHex);
       } else {
-        ui.btnBg.setFillStyle(0x1a1526).setStrokeStyle(1, 0x382f4f);
-        ui.btnText.setText(`${nextCost} g`).setColor('#73678c');
+        ui.btnBg.setFillStyle(PALETTE.uiPanelBg).setStrokeStyle(1, PALETTE.uiDivider);
+        ui.btnText.setText(`${nextCost} g`).setColor(PALETTE.uiParchmentDimHex);
       }
     }
   }

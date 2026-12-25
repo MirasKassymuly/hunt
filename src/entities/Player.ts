@@ -178,7 +178,7 @@ export class Player {
     this.cooldownMultiplier = this.baseCooldownMult;
     this.damageReduction = this.baseDamageReduction;
 
-    this.shadow = scene.add.image(x, y + 13, 'shadow_small').setDepth(8);
+    this.shadow = scene.add.image(x, y + 19, 'shadow_medium').setDepth(8);
 
     this.sprite = scene.physics.add.sprite(x, y, this.heroClass.idleTexture);
     this.sprite.setDepth(10);
@@ -186,7 +186,7 @@ export class Player {
 
     const body = this.sprite.body as Phaser.Physics.Arcade.Body;
     body.setSize(18, 20);
-    body.setOffset(7, 10);
+    body.setOffset(13, 24);
 
     for (let i = 0; i < 6; i++) {
       const ghost = scene.add
@@ -475,7 +475,7 @@ export class Player {
       }
     }
 
-    this.shadow.setPosition(this.sprite.x, this.sprite.y + 13);
+    this.shadow.setPosition(this.sprite.x, this.sprite.y + 19);
     this.shadow.setScale(this.isDashing ? 0.8 : 1, this.isDashing ? 0.7 : 1);
 
     this.sprite.setFlipX(aimTarget.x < this.sprite.x);
