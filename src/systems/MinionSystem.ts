@@ -149,14 +149,14 @@ export class MinionSystem {
       });
 
       fx.onExplosionSparks(mx, my, 0xc77dff, 14);
-      const targets = enemyPool.getEnemiesInRadius(mx, my, radius);
+      const targets = enemyPool.getEnemiesInRadius(mx, my, radius).slice();
       for (const enemy of targets) {
         if (!enemy.active) continue;
         const priorHits = hitCounts.get(enemy) ?? 0;
         hitCounts.set(enemy, priorHits + 1);
         const dmg = Math.max(1, Math.round(baseDmg * Math.pow(0.55, priorHits)));
         const a = Math.atan2(enemy.y - my, enemy.x - mx);
-        fx.onDamageEnemy(enemy, dmg, a, 280, true);
+        fx.onDamageEnemy(enemy, dmg, a, 280, true, false, false);
       }
     }
 
@@ -195,7 +195,6 @@ export class MinionSystem {
       }
     }
 
-    let count = 0;
     for (const m of this.pool) {
       if (!m.active) continue;
       m.lifeMs -= delta;
@@ -203,7 +202,6 @@ export class MinionSystem {
         this.deactivate(m);
         continue;
       }
-      count++;
 
       if (m.attackCdMs > 0) {
         m.attackCdMs = Math.max(0, m.attackCdMs - delta);
@@ -295,7 +293,11 @@ export class MinionSystem {
     }
 
     this.markedScratch.length = 0;
-    this.activeCountCache = count;
+    let activeCount = 0;
+    for (let i = 0; i < this.pool.length; i++) {
+      if (this.pool[i].active) activeCount++;
+    }
+    this.activeCountCache = activeCount;
   }
 
   public destroy(): void {

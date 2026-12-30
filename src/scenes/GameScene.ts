@@ -76,6 +76,7 @@ export class GameScene extends Phaser.Scene {
   private killStreak = 0;
   private killStreakResetMs = 0;
   private hitstopIcdMs = 0;
+  private hitstopPausedPhysics = false;
   private rangerDashIcdMs = 0;
   private bonusBoltCdMs = 0;
   private bellRelicTimerMs = 0;
@@ -95,6 +96,7 @@ export class GameScene extends Phaser.Scene {
     this.killStreak = 0;
     this.killStreakResetMs = 0;
     this.hitstopIcdMs = 0;
+    this.hitstopPausedPhysics = false;
     this.rangerDashIcdMs = 0;
     this.bonusBoltCdMs = 0;
     this.bellRelicTimerMs = 0;
@@ -593,7 +595,16 @@ export class GameScene extends Phaser.Scene {
 
     this.cameraJuice.update(clampedDelta);
     if (this.cameraJuice.isHitstopped()) {
+      if (!this.hitstopPausedPhysics) {
+        this.physics.world.pause();
+        this.hitstopPausedPhysics = true;
+      }
       return;
+    } else if (this.hitstopPausedPhysics) {
+      this.hitstopPausedPhysics = false;
+      if (!this.isSimulationFrozen()) {
+        this.physics.world.resume();
+      }
     }
 
     if (this.killStreakResetMs > 0) {
@@ -708,6 +719,7 @@ export class GameScene extends Phaser.Scene {
       this.player,
       (dmg, hx, hy) => this.damagePlayer(dmg, hx, hy)
     );
+    if (this.gameEnded) return;
     this.bossHazards.update(
       clampedDelta,
       this.player,
@@ -734,6 +746,7 @@ export class GameScene extends Phaser.Scene {
         });
       }
     );
+    if (this.gameEnded) return;
 
     // Healing Shrines (periodic arena sustain shrines)
     this.healingShrines.update(clampedDelta, this.player, {
@@ -875,8 +888,8 @@ export class GameScene extends Phaser.Scene {
         onCultSummon: (x, y) => {
           if (this.enemyPool.activeCount >= MAX_ACTIVE_ENEMIES) return;
           const elapsedMin = this.waveDirector.elapsedSeconds / 60;
-          const hpM = (1 + elapsedMin * 0.36) * 0.6;
-          const dmgM = 1 + elapsedMin * 0.14;
+          const hpM = (1 + elapsedMin * 0.36) * 0.6 * this.difficulty.enemyHpMult;
+          const dmgM = (1 + elapsedMin * 0.14) * this.difficulty.enemyDmgMult;
           this.enemyPool.spawn('rabbit', x, y, hpM, dmgM, true);
           this.hitBloodEmitter.setParticleTint(0xff2950);
           this.hitBloodEmitter.explode(6, x, y);
@@ -898,20 +911,42 @@ export class GameScene extends Phaser.Scene {
           this.bossHazards.spawnBellRing(x, y, maxRadius, speed, damage);
         },
         onBossConsecration: (x, y, radius, telegraphMs, damage) => {
-          this.bossHazards.spawnConsecration(x, y, radius, telegraphMs, damage);
+          this.bossHazards.spawnConsecration(
+            x,
+            y,
+            radius,
+            telegraphMs,
+            damage,
+            3200,
+            Math.round(7 * this.difficulty.enemyDmgMult)
+          );
         },
         onBossFirePatch: (x, y) => {
-          this.bossHazards.spawnFirePatch(x, y, 34, 4500, 8);
+          this.bossHazards.spawnFirePatch(
+            x,
+            y,
+            34,
+            4500,
+            Math.round(8 * this.difficulty.enemyDmgMult)
+          );
         },
         onBossBloodRing: (x, y) => {
           this.cameraJuice.addTrauma(0.45);
-          this.bossHazards.spawnBloodRing(x, y, 470, 255, 8000, 5000, 9);
+          this.bossHazards.spawnBloodRing(
+            x,
+            y,
+            470,
+            255,
+            8000,
+            5000,
+            Math.round(9 * this.difficulty.enemyDmgMult)
+          );
         },
         onBossSummon: (id, x, y) => {
           if (this.enemyPool.activeCount >= MAX_ACTIVE_ENEMIES) return;
           const elapsedMin = this.waveDirector.elapsedSeconds / 60;
-          const hpM = (1 + elapsedMin * 0.36) * 0.65;
-          const dmgM = 1 + elapsedMin * 0.14;
+          const hpM = (1 + elapsedMin * 0.36) * 0.65 * this.difficulty.enemyHpMult;
+          const dmgM = (1 + elapsedMin * 0.14) * this.difficulty.enemyDmgMult;
           this.enemyPool.spawn(id, x, y, hpM, dmgM, true);
           this.hitBloodEmitter.setParticleTint(0xff8c2b);
           this.hitBloodEmitter.explode(6, x, y);
@@ -920,6 +955,7 @@ export class GameScene extends Phaser.Scene {
       pBody.velocity.x,
       pBody.velocity.y
     );
+    if (this.gameEnded) return;
 
     // Projectiles
     this.boltPool.update(clampedDelta, (x, y) => this.onBoltImpact(x, y));
@@ -1126,6 +1162,7 @@ export class GameScene extends Phaser.Scene {
       subtitleOverride: spec.subtitleOverride,
       bonusLevelsOnPick: bonusLevels > 1 ? bonusLevels : undefined,
       onPick: (upgradeId: UpgradeId) => {
+        if (this.gameEnded) return;
         for (let i = 0; i < bonusLevels; i++) {
           this.weaponSystem.applyUpgrade(upgradeId, this.player);
         }
@@ -1193,9 +1230,18 @@ export class GameScene extends Phaser.Scene {
         hitAngle: number,
         knockback: number,
         allowCrit = true,
-        forceCrit = false
+        forceCrit = false,
+        isDirectional = true
       ) => {
-        this.applyCombatDamage(enemy, baseDamage, hitAngle, knockback, allowCrit, forceCrit);
+        this.applyCombatDamage(
+          enemy,
+          baseDamage,
+          hitAngle,
+          knockback,
+          allowCrit,
+          forceCrit,
+          isDirectional
+        );
       },
       onCameraTrauma: (amount: number) => this.cameraJuice.addTrauma(amount),
       onExplosionSparks: (x: number, y: number, color: number, count: number) => {
@@ -1250,7 +1296,14 @@ export class GameScene extends Phaser.Scene {
     forceCrit = false,
     isDirectional = true
   ): void {
-    if (!enemy.active || enemy.isIntangible || enemy.behaviorPhase === 'dying') return;
+    if (
+      !enemy.active ||
+      enemy.isIntangible ||
+      enemy.behaviorPhase === 'dying' ||
+      enemy.bossPhaseShiftMs > 0
+    ) {
+      return;
+    }
 
     // Golem frontal stone shield blocks crits and cuts directional damage to 25% (65% if acid-corroded)
     const shieldMult = this.enemyPool.getShieldDamageMult(enemy, hitAngle, isDirectional);
@@ -1710,7 +1763,13 @@ export class GameScene extends Phaser.Scene {
 
     // Chain-ignite nearby Bloat Toads and leave a sulfur puddle
     this.enemyPool.igniteNearbyToads(x, y, radius + 24);
-    this.hazardZones.spawnEnemySulfurPool(x, y, isWeak ? 48 : 60, isWeak ? 3500 : 4800, 6);
+    this.hazardZones.spawnEnemySulfurPool(
+      x,
+      y,
+      isWeak ? 48 : 60,
+      isWeak ? 3500 : 4800,
+      Math.round(6 * this.difficulty.enemyDmgMult)
+    );
   }
 
   private spawnGolemSlamRing(x: number, y: number, radius: number): void {
@@ -1749,7 +1808,9 @@ export class GameScene extends Phaser.Scene {
       alpha: 0,
       duration: 280,
       ease: 'Quad.easeOut',
-      onComplete: () => ring.destroy(),
+      onComplete: () => {
+        if (ring.scene) ring.destroy();
+      },
     });
   }
 
@@ -1794,7 +1855,7 @@ export class GameScene extends Phaser.Scene {
       case 'necromancer': {
         const cur = this.minionSystem.activeCount;
         const max = this.weaponSystem.getNecroMaxMinions(this.player);
-        const full = cur >= max && max > 0;
+        const full = cur >= Math.max(4, max - 1) && max > 0;
         return {
           text: full ? `СКЕЛЕТЫ: ${cur}/${max} (ВЗРЫВ НА E!)` : `СКЕЛЕТЫ: ${cur} / ${max}`,
           color: full ? '#ffe066' : '#df73ff',

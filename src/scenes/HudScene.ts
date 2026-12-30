@@ -461,13 +461,15 @@ export class HudScene extends Phaser.Scene {
 
     // Dramatic boss spawn / phase change banner (separate channel above regular banner)
     this.bossBannerText = this.add
-      .text(480, 114, '', {
+      .text(480, 148, '', {
         fontFamily: 'monospace',
-        fontSize: '21px',
+        fontSize: '18px',
         fontStyle: 'bold',
         color: PALETTE.uiCrimsonHex,
         stroke: '#090610',
         strokeThickness: 5,
+        align: 'center',
+        wordWrap: { width: 880, useAdvancedWrap: true },
       })
       .setOrigin(0.5)
       .setDepth(26)
@@ -475,7 +477,7 @@ export class HudScene extends Phaser.Scene {
 
     // Event banner (Upgrades / Level up / Relics)
     this.bannerText = this.add
-      .text(480, 142, '', {
+      .text(480, 178, '', {
         fontFamily: 'monospace',
         fontSize: '20px',
         fontStyle: 'bold',
@@ -489,7 +491,7 @@ export class HudScene extends Phaser.Scene {
 
     // Pause overlay with live settings toggles (Obsidian Reliquary modal)
     this.pauseOverlay = this.add.container(480, 270).setDepth(30).setVisible(false);
-    const pauseDim = this.add.rectangle(0, 0, 960, 540, 0x05030a, 0.78);
+    const pauseDim = this.add.rectangle(0, 0, 960, 540, 0x05030a, 0.78).setInteractive();
     const pauseCard = this.add
       .rectangle(0, 0, 352, 294, PALETTE.uiPanelBg, 0.96)
       .setStrokeStyle(2, PALETTE.uiGoldBrass);

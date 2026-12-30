@@ -397,7 +397,21 @@ export class EnemyPool {
       }
     }
 
-    enemy.hp -= amount;
+    let nextHp = enemy.hp - amount;
+    if (
+      enemy.def.isBoss &&
+      enemy.def.phaseThresholds &&
+      enemy.bossPhase <= enemy.def.phaseThresholds.length
+    ) {
+      const thresholdHp = Math.max(
+        1,
+        Math.floor(enemy.maxHp * enemy.def.phaseThresholds[enemy.bossPhase - 1])
+      );
+      if (enemy.hp > thresholdHp && nextHp <= thresholdHp) {
+        nextHp = thresholdHp;
+      }
+    }
+    enemy.hp = nextHp;
     enemy.flashMs = 80;
     enemy.setTintFill(0xffffff);
 
@@ -647,7 +661,7 @@ export class EnemyPool {
         const thresholds = e.def.phaseThresholds;
         if (thresholds && thresholds.length > 0) {
           const hpRatio = e.hp / Math.max(1, e.maxHp);
-          while (e.bossPhase <= thresholds.length && hpRatio <= thresholds[e.bossPhase - 1]) {
+          if (e.bossPhase <= thresholds.length && hpRatio <= thresholds[e.bossPhase - 1]) {
             e.bossPhase++;
             this.triggerBossPhaseShift(e, callbacks);
           }
@@ -1445,8 +1459,8 @@ export class EnemyPool {
       if (e.phaseTimerMs <= 0) {
         for (let k = 0; k < 3; k++) {
           const a = e.facingAngle + k * stepAngle;
-          const sx = this.clampWorldX(e.originX + Math.cos(a) * CULT_SUMMON_OFFSET);
-          const sy = this.clampWorldY(e.originY + Math.sin(a) * CULT_SUMMON_OFFSET);
+          const sx = this.clampWorldX(e.phaseOriginX + Math.cos(a) * CULT_SUMMON_OFFSET);
+          const sy = this.clampWorldY(e.phaseOriginY + Math.sin(a) * CULT_SUMMON_OFFSET);
           callbacks.onCultSummon?.(sx, sy);
         }
         e.behaviorPhase = 'chase';
@@ -1644,7 +1658,7 @@ export class EnemyPool {
 
       if (e.phaseTimerMs <= 0) {
         e.behaviorPhase = 'lunge';
-        e.phaseTimerMs = 380;
+        e.phaseTimerMs = 540;
         e.bossDashThroughPillars = true;
         if (e.flashMs <= 0) e.setTint(0xff4d6d);
       }
@@ -1658,7 +1672,8 @@ export class EnemyPool {
       const dy = e.targetY - e.y;
       const dist = Math.hypot(dx, dy);
       const lungeAngle = Math.atan2(dy, dx);
-      const slamSpeed = (phase2 ? 460 : 400) * e.slowFactor * frenzyMult * this.difficultySpeedMult;
+      const baseLungeSpeed = Math.max(460, Math.min(680, dist / 0.34));
+      const slamSpeed = baseLungeSpeed * e.slowFactor * frenzyMult * this.difficultySpeedMult;
       const radius = e.bossSubStep === 0 ? 78 : 90;
 
       if (dist > 20 && e.phaseTimerMs > 0) {
@@ -1683,8 +1698,10 @@ export class EnemyPool {
           e.behaviorPhase = 'windup';
           e.phaseTimerMs = 480;
           e.auxTimerMs = 480;
-          e.targetX = this.clampWorldX(px);
-          e.targetY = this.clampWorldY(py);
+          const retargetAngle = Math.atan2(py - e.y, px - e.x);
+          const retargetDist = Math.min(230, Phaser.Math.Distance.Between(e.x, e.y, px, py));
+          e.targetX = this.clampWorldX(e.x + Math.cos(retargetAngle) * retargetDist);
+          e.targetY = this.clampWorldY(e.y + Math.sin(retargetAngle) * retargetDist);
           e.bossWarningLabel = '▲ ПОВТОРНЫЙ УДАР!';
           if (e.flashMs <= 0) e.setTint(0xd88cff);
         } else {
@@ -1876,8 +1893,9 @@ export class EnemyPool {
         e.behaviorPhase = 'windup';
         e.phaseTimerMs = windupMs;
         e.auxTimerMs = windupMs;
-        e.targetX = this.clampWorldX(px);
-        e.targetY = this.clampWorldY(py);
+        const slamDist = Math.min(230, distToPlayer);
+        e.targetX = this.clampWorldX(e.x + Math.cos(angleToPlayer) * slamDist);
+        e.targetY = this.clampWorldY(e.y + Math.sin(angleToPlayer) * slamDist);
         e.bossWarningLabel = phase2 ? '▲ ДВОЙНОЙ УДАР!' : '▲ РЫВОК-УДАР!';
       } else if (attackId === 1) {
         e.behaviorPhase = 'windup';
@@ -2226,7 +2244,7 @@ export class EnemyPool {
       if (e.phaseTimerMs <= 0) {
         e.behaviorPhase = 'chase';
         e.vulnMult = 1;
-        e.bossWarningLabel = phase >= 3 ? '▲ КРОВАВЫЙ КРУГ!' : '';
+        e.bossWarningLabel = '';
         e.actionTimerMs = phase >= 3 ? 1650 : phase === 2 ? 2000 : (e.def.attackCooldownMs ?? 2500);
         if (e.flashMs <= 0) e.clearTint();
       }
@@ -2317,7 +2335,7 @@ export class EnemyPool {
           e.behaviorPhase = 'recover';
           e.phaseTimerMs = phase === 1 ? 850 : phase === 2 ? 1000 : 1150;
           e.vulnMult = phase === 1 ? 1.15 : phase === 2 ? 1.2 : 1.25;
-          e.bossWarningLabel = phase >= 3 ? '▲ КРОВАВЫЙ КРУГ!' : '';
+          e.bossWarningLabel = '';
           e.cycleCount++;
         }
       }
@@ -2395,7 +2413,7 @@ export class EnemyPool {
         e.behaviorPhase = 'recover';
         e.phaseTimerMs = 800;
         e.vulnMult = 1.15;
-        e.bossWarningLabel = phase >= 3 ? '▲ КРОВАВЫЙ КРУГ!' : '';
+        e.bossWarningLabel = '';
         e.cycleCount++;
       }
       return;

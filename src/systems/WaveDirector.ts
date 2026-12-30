@@ -32,6 +32,7 @@ export class WaveDirector {
   private beat115Triggered = false;
   private nextBloodSurgeSec = 95;
   private bloodSurgeJustTriggered = false;
+  private wasBossActive = false;
 
   private readonly worldBounds: Phaser.Geom.Rectangle;
   private readonly difficulty: DifficultyConfig;
@@ -97,6 +98,11 @@ export class WaveDirector {
     this.outBuffer.length = 0;
     this.resetPendingCounts();
 
+    if (this.wasBossActive && !hasActiveBoss) {
+      this.nextBossTimeSec = Math.max(this.nextBossTimeSec, this.elapsedSec + 35);
+    }
+    let bossActiveNow = hasActiveBoss;
+
     const elapsedMin = this.elapsedSec / 60;
     const hpMultiplier =
       (1 + elapsedMin * 0.55 + Math.pow(elapsedMin, 1.52) * 0.14) * this.difficulty.enemyHpMult;
@@ -116,7 +122,7 @@ export class WaveDirector {
     // Boss schedule check: deferred while an existing boss is alive
     // First 3 bosses: 70s (skeleton_hand), 160s (bell_warden), 270s (crimson_stag)
     // Endless loop every 95s thereafter with HP (1 + loopIdx * 0.85) & damage (1 + loopIdx * 0.16) scaling
-    if (!hasActiveBoss && this.elapsedSec >= this.nextBossTimeSec && ENABLED_BOSS_IDS.length > 0) {
+    if (!bossActiveNow && this.elapsedSec >= this.nextBossTimeSec && ENABLED_BOSS_IDS.length > 0) {
       const bossIdx = this.bossCountSpawned;
       const bossId = ENABLED_BOSS_IDS[bossIdx % ENABLED_BOSS_IDS.length];
       const loopIdx = Math.floor(bossIdx / ENABLED_BOSS_IDS.length);
@@ -136,6 +142,7 @@ export class WaveDirector {
         (1 + loopIdx * 0.85) * this.difficulty.enemyHpMult,
         (1 + loopIdx * 0.16) * this.difficulty.enemyDmgMult
       );
+      bossActiveNow = true;
     }
 
     // Signature Beat #1 (52s): Bloat Toad unlock surge (4x bloat_toad)
@@ -175,7 +182,7 @@ export class WaveDirector {
 
     // Blood Surge («Кровавый прилив») every 45s starting at 95s (deferred 12s if a boss is active)
     if (this.elapsedSec >= this.nextBloodSurgeSec) {
-      if (hasActiveBoss) {
+      if (bossActiveNow) {
         this.nextBloodSurgeSec = this.elapsedSec + 12;
       } else {
         this.nextBloodSurgeSec = this.elapsedSec + 45;
@@ -206,11 +213,11 @@ export class WaveDirector {
         340,
         Math.round(920 / (1 + elapsedMin * 0.19) / this.difficulty.spawnRateMult)
       );
-      this.spawnTimerMs = hasActiveBoss ? Math.round(baseIntervalMs * 1.28) : baseIntervalMs;
+      this.spawnTimerMs = bossActiveNow ? Math.round(baseIntervalMs * 1.28) : baseIntervalMs;
 
       // Pack size grows smoothly: 2..3 early -> up to 9 late (capped at 4 during boss fights)
       const basePack = 2 + Math.floor(elapsedMin * 0.68);
-      const maxPackCap = hasActiveBoss ? 4 : 9;
+      const maxPackCap = bossActiveNow ? 4 : 9;
       const packSize = Math.min(
         maxPackCap,
         Phaser.Math.Between(basePack, basePack + 1),
@@ -224,12 +231,13 @@ export class WaveDirector {
       }
     }
 
+    this.wasBossActive = bossActiveNow;
     return this.outBuffer;
   }
 
   private resetPendingCounts(): void {
-    for (let i = 0; i < REGULAR_ENEMY_IDS.length; i++) {
-      this.pendingCounts[REGULAR_ENEMY_IDS[i]] = 0;
+    for (const key in this.pendingCounts) {
+      this.pendingCounts[key as EnemyId] = 0;
     }
   }
 

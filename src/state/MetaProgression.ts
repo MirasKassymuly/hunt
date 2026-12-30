@@ -142,6 +142,9 @@ class MetaProgressionManager {
 
   constructor() {
     this.data = this.load();
+    if (!this.isClassUnlocked(this.data.selectedClass)) {
+      this.data.selectedClass = 'mage';
+    }
   }
 
   public get save(): Readonly<MetaSaveData> {
@@ -321,12 +324,13 @@ class MetaProgressionManager {
       }
     }
 
-    const isNewBestTime = run.elapsedSec > this.data.stats.bestTimeSec;
+    const runSec = Math.floor(run.elapsedSec);
+    const isNewBestTime = runSec > this.data.stats.bestTimeSec;
     this.data.stats.totalRuns++;
     this.data.stats.totalKills += run.kills;
     this.data.stats.bossKills += run.bossKills;
     if (isNewBestTime) {
-      this.data.stats.bestTimeSec = Math.floor(run.elapsedSec);
+      this.data.stats.bestTimeSec = runSec;
     }
     if (run.level > this.data.stats.bestLevel) {
       this.data.stats.bestLevel = run.level;
@@ -415,10 +419,10 @@ class MetaProgressionManager {
         }
       }
 
-      const metaLevel =
-        typeof parsed.metaLevel === 'number' && parsed.metaLevel >= 1
-          ? Math.floor(parsed.metaLevel)
-          : 1;
+      const safeInt = (v: unknown, min: number): number =>
+        typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.floor(v)) : min;
+
+      const metaLevel = safeInt(parsed.metaLevel, 1);
 
       const purchasedClasses: HeroClassId[] = Array.isArray(parsed.purchasedClasses)
         ? parsed.purchasedClasses.filter((c): c is HeroClassId => HERO_CLASS_IDS.includes(c))
@@ -430,8 +434,8 @@ class MetaProgressionManager {
           const entry = parsed.classMastery[id];
           if (entry && typeof entry.level === 'number' && typeof entry.xp === 'number') {
             classMastery[id] = {
-              level: Math.max(1, Math.min(CLASS_MASTERY_MAX_LEVEL, Math.floor(entry.level))),
-              xp: Math.max(0, Math.floor(entry.xp)),
+              level: Math.min(CLASS_MASTERY_MAX_LEVEL, safeInt(entry.level, 1)),
+              xp: safeInt(entry.xp, 0),
             };
           }
         }
@@ -458,10 +462,9 @@ class MetaProgressionManager {
           : 'hunter';
 
       const loaded: MetaSaveData = {
-        gold: typeof parsed.gold === 'number' && parsed.gold >= 0 ? Math.floor(parsed.gold) : 0,
+        gold: safeInt(parsed.gold, 0),
         metaLevel,
-        metaXp:
-          typeof parsed.metaXp === 'number' && parsed.metaXp >= 0 ? Math.floor(parsed.metaXp) : 0,
+        metaXp: safeInt(parsed.metaXp, 0),
         selectedClass: HERO_CLASSES[candidateClass].implemented ? candidateClass : 'mage',
         selectedDifficulty,
         purchasedClasses,
@@ -469,11 +472,11 @@ class MetaProgressionManager {
         classMastery,
         upgrades,
         stats: {
-          totalRuns: Math.max(0, Math.floor(parsed.stats?.totalRuns ?? 0)),
-          totalKills: Math.max(0, Math.floor(parsed.stats?.totalKills ?? 0)),
-          bossKills: Math.max(0, Math.floor(parsed.stats?.bossKills ?? 0)),
-          bestTimeSec: Math.max(0, Math.floor(parsed.stats?.bestTimeSec ?? 0)),
-          bestLevel: Math.max(1, Math.floor(parsed.stats?.bestLevel ?? 1)),
+          totalRuns: safeInt(parsed.stats?.totalRuns, 0),
+          totalKills: safeInt(parsed.stats?.totalKills, 0),
+          bossKills: safeInt(parsed.stats?.bossKills, 0),
+          bestTimeSec: safeInt(parsed.stats?.bestTimeSec, 0),
+          bestLevel: safeInt(parsed.stats?.bestLevel, 1),
         },
       };
 

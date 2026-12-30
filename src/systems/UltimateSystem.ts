@@ -270,11 +270,12 @@ export class UltimateSystem {
       },
     });
 
-    const targets = enemyPool.getEnemiesInRadius(px, py, radius);
+    const targets = enemyPool.getEnemiesInRadius(px, py, radius).slice();
     for (const enemy of targets) {
+      if (!enemy.active) continue;
       const angle = Math.atan2(enemy.y - py, enemy.x - px);
       fx.onExplosionSparks(enemy.x, enemy.y, 0x7cf0ff, 6);
-      fx.onDamageEnemy(enemy, dmg, angle, 370, true);
+      fx.onDamageEnemy(enemy, dmg, angle, 370, true, false, false);
     }
   }
 
@@ -429,8 +430,9 @@ export class UltimateSystem {
       this.tickTimerMs = 155;
       soundFX.play('whirlwind', { pitchSemitones: Phaser.Math.Between(-2, 3), volume: 0.7 });
       const tickDmg = Math.round(player.baseDamage * 1.25 * player.damageMultiplier);
-      const targets = enemyPool.getEnemiesInRadius(px, py, radius + 12);
+      const targets = enemyPool.getEnemiesInRadius(px, py, radius + 12).slice();
       for (const enemy of targets) {
+        if (!enemy.active) continue;
         const angle = Math.atan2(enemy.y - py, enemy.x - px);
         fx.onExplosionSparks(enemy.x, enemy.y, 0xff5c7a, 4);
         fx.onDamageEnemy(enemy, tickDmg, angle, 210, true);
@@ -471,7 +473,7 @@ export class UltimateSystem {
     if (this.tickTimerMs <= 0) {
       this.tickTimerMs = 185;
       const tickDmg = Math.round(player.baseDamage * 0.85 * player.damageMultiplier);
-      const targets = enemyPool.getEnemiesInRadius(px, py, drainRadius);
+      const targets = enemyPool.getEnemiesInRadius(px, py, drainRadius).slice();
 
       if (targets.length > 0) {
         const fangsLvl = weaponSystem.getClassUpgradeLevel('cls_vampire_fangs');
@@ -482,9 +484,10 @@ export class UltimateSystem {
         }
 
         for (const enemy of targets) {
+          if (!enemy.active) continue;
           const angle = Math.atan2(enemy.y - py, enemy.x - px);
           fx.onExplosionSparks(enemy.x, enemy.y, 0xe63946, 4);
-          fx.onDamageEnemy(enemy, tickDmg, angle, 90, false);
+          fx.onDamageEnemy(enemy, tickDmg, angle, 90, false, false, false);
         }
       }
     }

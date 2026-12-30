@@ -18,6 +18,7 @@ export class ProjectilePool {
   private readonly inactive: PooledProjectile[] = [];
   private readonly active: PooledProjectile[] = [];
   private readonly worldBounds: Phaser.Geom.Rectangle;
+  private readonly defaultTextureKey: string;
 
   constructor(
     scene: Phaser.Scene,
@@ -26,6 +27,7 @@ export class ProjectilePool {
     worldBounds: Phaser.Geom.Rectangle
   ) {
     this.worldBounds = worldBounds;
+    this.defaultTextureKey = textureKey;
     this.group = scene.physics.add.group({ runChildUpdate: false });
 
     for (let i = 0; i < initialSize; i++) {
@@ -72,6 +74,7 @@ export class ProjectilePool {
 
     const body = proj.body as Phaser.Physics.Arcade.Body;
     body.enable = true;
+    body.reset(x, y);
     const hitR = textureKey ? 7 : 6;
     const offX = Math.max(0, Math.round(proj.width / 2 - hitR));
     const offY = Math.max(0, Math.round(proj.height / 2 - hitR));
@@ -133,6 +136,9 @@ export class ProjectilePool {
 
   private deactivate(proj: PooledProjectile): void {
     proj.setActive(false).setVisible(false);
+    if (proj.texture.key !== this.defaultTextureKey) {
+      proj.setTexture(this.defaultTextureKey);
+    }
     proj.clearTint();
     proj.setScale(1);
     proj.lifeMs = 0;

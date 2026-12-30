@@ -533,9 +533,9 @@ export class MenuScene extends Phaser.Scene {
         color: PALETTE.uiParchmentHex,
       });
 
-      const desc = this.add.text(sx - 110, sy - 11, '', {
+      const desc = this.add.text(sx - 110, sy - 13, '', {
         fontFamily: 'monospace',
-        fontSize: '9px',
+        fontSize: '8.5px',
         color: PALETTE.uiParchmentMutedHex,
         wordWrap: { width: 220 },
       });
@@ -550,6 +550,7 @@ export class MenuScene extends Phaser.Scene {
         .setOrigin(1, 0.5);
 
       bg.on('pointerdown', () => {
+        if (!metaProgression.isClassUnlocked(this.focusedClassId)) return;
         const def = HERO_CLASSES[this.focusedClassId];
         const style = def.styles[i];
         if (metaProgression.selectStyle(this.focusedClassId, style.id)) {
@@ -765,7 +766,7 @@ export class MenuScene extends Phaser.Scene {
     resetText.on('pointerdown', () => {
       if (!this.resetConfirm) {
         this.resetConfirm = true;
-        resetText.setText('[Точно сбросить? Клик ещё раз]').setColor('#ff5c7a');
+        resetText.setText('[Точно? Клик ещё раз]').setColor('#ff5c7a');
         this.time.delayedCall(3000, () => {
           this.resetConfirm = false;
           if (resetText.active) {

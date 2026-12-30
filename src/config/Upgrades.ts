@@ -166,7 +166,7 @@ const BASE_UPGRADES: Record<SpellId | PassiveId | 'fallback_boon', UpgradeDefini
         case 2:
           return 'Радиус волны больше и +30% урона';
         case 3:
-          return 'Замедление дольше (3.2с) и быстрее откат';
+          return 'Замедление дольше (2.2с) и быстрее откат';
         case 4:
           return 'Мощный морозный импульс: +40% урона и радиус';
         case 5:

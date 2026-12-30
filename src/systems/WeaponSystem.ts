@@ -38,7 +38,8 @@ export type SpellDamageHandler = (
   hitAngle: number,
   knockback: number,
   allowCrit?: boolean,
-  forceCrit?: boolean
+  forceCrit?: boolean,
+  isDirectional?: boolean
 ) => void;
 
 export interface WeaponFxCallbacks {
@@ -66,6 +67,7 @@ export class WeaponSystem {
   private readonly heroClassId: HeroClassId;
   private readonly bladeSprites: Phaser.GameObjects.Image[] = [];
   private readonly bladeHitCooldowns = new WeakMap<PooledEnemy, number>();
+  private readonly enemyIterScratch: PooledEnemy[] = [];
   private readonly lightningGfx: Phaser.GameObjects.Graphics;
 
   private orbitAngle = 0;
@@ -182,7 +184,9 @@ export class WeaponSystem {
     if ((PASSIVE_IDS as string[]).includes(id)) {
       const passiveId = id as PassiveId;
       const maxLvl = UPGRADE_REGISTRY[passiveId].maxLevel;
-      this.passiveLevels[passiveId] = Math.min(maxLvl, this.passiveLevels[passiveId] + 1);
+      const prev = this.passiveLevels[passiveId];
+      this.passiveLevels[passiveId] = Math.min(maxLvl, prev + 1);
+      if (this.passiveLevels[passiveId] === prev) return;
       this.recomputePlayerStats(player, passiveId);
     }
   }
@@ -309,10 +313,11 @@ export class WeaponSystem {
 
     // Instant splash hit on enemies near shatter point (damage BEFORE applyAcid to avoid double-buff)
     const splashRadius = Math.round(radius * 0.75);
-    const splashTargets = enemyPool.getEnemiesInRadius(x, y, splashRadius);
+    const splashTargets = enemyPool.getEnemiesInRadius(x, y, splashRadius).slice();
     for (const enemy of splashTargets) {
+      if (!enemy.active) continue;
       const a = Math.atan2(enemy.y - y, enemy.x - x);
-      fx.onDamageEnemy(enemy, splashDamage, a, 105, true);
+      fx.onDamageEnemy(enemy, splashDamage, a, 105, true, false, false);
       if (enemy.active) {
         enemyPool.applyAcid(enemy, vulnMult, slowFactor, 720);
       }
@@ -411,8 +416,9 @@ export class WeaponSystem {
       },
     });
 
-    const nearby = enemyPool.getEnemiesInRadius(px, py, radius + 16);
+    const nearby = enemyPool.getEnemiesInRadius(px, py, radius + 16).slice();
     for (const enemy of nearby) {
+      if (!enemy.active) continue;
       const toEnemy = Math.atan2(enemy.y - py, enemy.x - px);
       const diff = Math.abs(Phaser.Math.Angle.Wrap(toEnemy - aimAngle));
       if (diff <= halfConeRad + 0.16) {
@@ -514,10 +520,11 @@ export class WeaponSystem {
       },
     });
 
-    const targets = enemyPool.getEnemiesInRadius(x, y, radius);
+    const targets = enemyPool.getEnemiesInRadius(x, y, radius).slice();
     for (const enemy of targets) {
+      if (!enemy.active) continue;
       const a = Math.atan2(enemy.y - y, enemy.x - x);
-      fx.onDamageEnemy(enemy, dmg, a, 160, false);
+      fx.onDamageEnemy(enemy, dmg, a, 160, false, false, false);
     }
   }
 
@@ -561,12 +568,13 @@ export class WeaponSystem {
     });
 
     let killed = 0;
-    const targets = enemyPool.getEnemiesInRadius(px, py, radius);
+    const targets = enemyPool.getEnemiesInRadius(px, py, radius).slice();
     for (const enemy of targets) {
-      const wasActive = enemy.active;
+      if (!enemy.active) continue;
+      const wasAlive = enemy.active && enemy.behaviorPhase !== 'dying';
       const a = Math.atan2(enemy.y - py, enemy.x - px);
-      fx.onDamageEnemy(enemy, dmg, a, 320, true);
-      if (wasActive && !enemy.active) {
+      fx.onDamageEnemy(enemy, dmg, a, 320, true, false, false);
+      if (wasAlive && (!enemy.active || enemy.behaviorPhase === 'dying')) {
         killed++;
       }
     }
@@ -620,8 +628,9 @@ export class WeaponSystem {
       },
     });
 
-    const nearby = enemyPool.getEnemiesInRadius(px, py, radius + 16);
+    const nearby = enemyPool.getEnemiesInRadius(px, py, radius + 16).slice();
     for (const enemy of nearby) {
+      if (!enemy.active) continue;
       const toEnemy = Math.atan2(enemy.y - py, enemy.x - px);
       const diff = Math.abs(Phaser.Math.Angle.Wrap(toEnemy - aimAngle));
       if (diff <= halfConeRad + 0.16) {
@@ -670,10 +679,11 @@ export class WeaponSystem {
       },
     });
 
-    const hitList = enemyPool.getEnemiesInRadius(x, y, radius);
+    const hitList = enemyPool.getEnemiesInRadius(x, y, radius).slice();
     for (const enemy of hitList) {
+      if (!enemy.active) continue;
       const angle = Math.atan2(enemy.y - y, enemy.x - x);
-      fx.onDamageEnemy(enemy, fb.damage, angle, knockback, true);
+      fx.onDamageEnemy(enemy, fb.damage, angle, knockback, true, false, false);
     }
 
     if (hazardZones) {
@@ -773,6 +783,7 @@ export class WeaponSystem {
   }
 
   public destroy(): void {
+    this.enemyIterScratch.length = 0;
     this.fireballPool.destroy();
     this.arrowPool.destroy();
     this.daggerPool.destroy();
@@ -879,6 +890,10 @@ export class WeaponSystem {
     const px = player.sprite.x;
     const py = player.sprite.y;
     const activeEnemies = enemyPool.getActiveEnemies();
+    this.enemyIterScratch.length = 0;
+    for (let i = 0; i < activeEnemies.length; i++) {
+      this.enemyIterScratch.push(activeEnemies[i]);
+    }
     const hitDistSq = 26 * 26;
 
     for (let i = 0; i < this.bladeSprites.length; i++) {
@@ -896,9 +911,9 @@ export class WeaponSystem {
       blade.setPosition(bx, by);
       blade.setRotation(angle + Math.PI * 0.75);
 
-      for (let eIdx = activeEnemies.length - 1; eIdx >= 0; eIdx--) {
-        const enemy = activeEnemies[eIdx];
-        if (!enemy.active) continue;
+      for (let eIdx = this.enemyIterScratch.length - 1; eIdx >= 0; eIdx--) {
+        const enemy = this.enemyIterScratch[eIdx];
+        if (!enemy || !enemy.active) continue;
         const dx = enemy.x - bx;
         const dy = enemy.y - by;
         const extraR = enemy.def.isBoss ? 18 : 0;
@@ -914,6 +929,7 @@ export class WeaponSystem {
         }
       }
     }
+    this.enemyIterScratch.length = 0;
   }
 
   private castChainLightning(
@@ -1053,12 +1069,13 @@ export class WeaponSystem {
       },
     });
 
-    const targets = enemyPool.getEnemiesInRadius(px, py, radius);
+    const targets = enemyPool.getEnemiesInRadius(px, py, radius).slice();
     for (const enemy of targets) {
+      if (!enemy.active) continue;
       enemyPool.applySlow(enemy, slowFactor, slowDurationMs);
       const angle = Math.atan2(enemy.y - py, enemy.x - px);
       fx.onExplosionSparks(enemy.x, enemy.y, 0x7ae7ff, 4);
-      fx.onDamageEnemy(enemy, damage, angle, 150, true);
+      fx.onDamageEnemy(enemy, damage, angle, 150, true, false, false);
     }
   }
 }

@@ -165,6 +165,9 @@ export class LevelUpScene extends Phaser.Scene {
     // Subtle ornamental divider between title & description
     drawOrnamentalRule(cardGfx, 0, 30, w / 2 - 26, PALETTE.uiGoldDark, 0.78);
 
+    const bonus = Math.max(1, this.dataPayload.bonusLevelsOnPick ?? 1);
+    const targetLevel = Math.min(choice.def.maxLevel, choice.currentLevel + bonus);
+
     // Top ribbon badge (NEW SPELL / SPELL LVL / CLASS EXCLUSIVE / PASSIVE)
     let badgeText = '';
     let badgeColor: string = PALETTE.uiParchmentHex;
@@ -172,15 +175,15 @@ export class LevelUpScene extends Phaser.Scene {
       badgeText = 'БОНУС';
       badgeColor = PALETTE.uiGoldHex;
     } else if (choice.def.kind === 'class') {
-      badgeText = `★ КЛАССОВАЯ  УР.${choice.currentLevel} → ${choice.nextLevel}`;
+      badgeText = `★ КЛАССОВАЯ  УР.${choice.currentLevel} → ${targetLevel}`;
       badgeColor = PALETTE.uiGoldHex;
     } else if (choice.def.kind === 'spell') {
       badgeText = choice.isNew
         ? 'НОВОЕ ЗАКЛИНАНИЕ'
-        : `ЗАКЛИНАНИЕ  УР.${choice.currentLevel} → ${choice.nextLevel}`;
+        : `ЗАКЛИНАНИЕ  УР.${choice.currentLevel} → ${targetLevel}`;
       badgeColor = choice.isNew ? PALETTE.uiGoldHex : PALETTE.uiCyanHex;
     } else {
-      badgeText = `ПАССИВКА  УР.${choice.currentLevel} → ${choice.nextLevel}`;
+      badgeText = `ПАССИВКА  УР.${choice.currentLevel} → ${targetLevel}`;
       badgeColor = PALETTE.uiEmeraldHex;
     }
 
@@ -226,7 +229,7 @@ export class LevelUpScene extends Phaser.Scene {
 
     // Description
     const desc = this.add
-      .text(0, 72, choice.def.getDescription(choice.nextLevel), {
+      .text(0, 72, choice.def.getDescription(targetLevel), {
         fontFamily: 'monospace',
         fontSize: '12px',
         color: PALETTE.uiParchmentMutedHex,

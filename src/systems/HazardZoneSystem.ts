@@ -39,6 +39,7 @@ export class HazardZoneSystem {
   private readonly scene: Phaser.Scene;
   private readonly gfx: Phaser.GameObjects.Graphics;
   private readonly zones: HazardZone[] = [];
+  private readonly enemyIterScratch: PooledEnemy[] = [];
   private readonly enemyZoneEnd: number;
   private elapsedSec = 0;
   private tickAccumMs = 0;
@@ -217,7 +218,7 @@ export class HazardZoneSystem {
     for (const enemy of hitSet) {
       if (!enemy.active) continue;
       const angle = Math.atan2(enemy.y - y, enemy.x - x);
-      fx.onDamageEnemy(enemy, bonusDamage, angle, 150, false);
+      fx.onDamageEnemy(enemy, bonusDamage, angle, 150, false, false, false);
     }
 
     return true;
@@ -308,9 +309,13 @@ export class HazardZoneSystem {
 
         const playerEnd = PLAYER_ZONE_START + PLAYER_ZONE_COUNT;
         const enemies = enemyPool.getActiveEnemies();
-        for (let i = enemies.length - 1; i >= 0; i--) {
-          const enemy = enemies[i];
-          if (!enemy.active) continue;
+        this.enemyIterScratch.length = 0;
+        for (let i = 0; i < enemies.length; i++) {
+          this.enemyIterScratch.push(enemies[i]);
+        }
+        for (let i = this.enemyIterScratch.length - 1; i >= 0; i--) {
+          const enemy = this.enemyIterScratch[i];
+          if (!enemy || !enemy.active) continue;
 
           let pools = 0;
           let bestDmg = 0;
@@ -335,9 +340,10 @@ export class HazardZoneSystem {
             const mult = 1 + 0.35 * Math.min(pools - 1, 2);
             const dmg = Math.max(1, Math.round(bestDmg * mult));
             enemyPool.applyAcid(enemy, bestVuln, bestSlow, 720);
-            fx.onDamageEnemy(enemy, dmg, 0, 0, false);
+            fx.onDamageEnemy(enemy, dmg, 0, 0, false, false, false);
           }
         }
+        this.enemyIterScratch.length = 0;
       }
     }
 
@@ -379,6 +385,7 @@ export class HazardZoneSystem {
   }
 
   public destroy(): void {
+    this.enemyIterScratch.length = 0;
     if (this.gfx.scene) {
       this.gfx.destroy();
     }

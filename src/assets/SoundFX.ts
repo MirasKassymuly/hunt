@@ -411,7 +411,7 @@ class SoundFXManager {
 
   public play(name: SfxName, opts: SfxOptions = {}): void {
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
+    if (!ctx || ctx.state !== 'running' || !this.masterGain) return;
 
     const isPriority = PRIORITY_SFX.has(name);
     if (this.activeVoices >= (isPriority ? this.maxVoices + 6 : this.maxVoices)) return;

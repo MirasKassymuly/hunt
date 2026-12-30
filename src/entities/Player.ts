@@ -292,14 +292,14 @@ export class Player {
 
   public heal(amount: number, applyMult = true): number {
     if (amount <= 0 || this.isDead) return 0;
-    const effective = applyMult ? amount * this.healingReceivedMult : amount;
+    const effective = Math.round(applyMult ? amount * this.healingReceivedMult : amount);
     const before = this.hp;
     this.hp = Math.min(this.maxHp, this.hp + effective);
     return Math.round(this.hp - before);
   }
 
   public useFlask(): number {
-    if (this.isDead || this.flaskCharges <= 0 || this.hp >= this.maxHp) return 0;
+    if (this.isDead || this.flaskCharges <= 0 || Math.ceil(this.hp) >= this.maxHp) return 0;
     this.flaskCharges--;
     const healed = this.heal(Math.max(25, Math.round(this.maxHp * 0.28)), true);
     this.hurtInvulnMs = Math.max(this.hurtInvulnMs, 240);

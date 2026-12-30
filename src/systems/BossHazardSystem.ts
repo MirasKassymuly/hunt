@@ -343,7 +343,9 @@ export class BossHazardSystem {
           const dx = px - z.x;
           const dy = py - z.y;
           if (dx * dx + dy * dy <= z.radius * z.radius) {
-            player.applyHazardSlow(0.75, 500);
+            if (!player.invulnerable) {
+              player.applyHazardSlow(0.75, 500);
+            }
             onPlayerHit(z.damage, z.x, z.y);
           }
         }
@@ -398,7 +400,9 @@ export class BossHazardSystem {
       const dy = py - z.y;
       if (dx * dx + dy * dy <= z.radius * z.radius) {
         z.tickTimerMs = CONSECRATION_TICK_MS;
-        player.applyHazardSlow(0.75, 500);
+        if (!player.invulnerable) {
+          player.applyHazardSlow(0.75, 500);
+        }
         onPlayerHit(z.tickDamage, z.x, z.y);
       }
     }
