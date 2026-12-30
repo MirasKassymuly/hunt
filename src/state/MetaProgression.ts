@@ -6,6 +6,11 @@ import {
   type HeroClassId,
 } from '../config/Classes';
 import {
+  DIFFICULTY_CONFIGS,
+  DIFFICULTY_IDS,
+  type DifficultyId,
+} from '../config/Difficulty';
+import {
   META_UPGRADES,
   META_UPGRADE_IDS,
   getMetaXpRequired,
@@ -24,6 +29,7 @@ export interface MetaSaveData {
   metaLevel: number;
   metaXp: number;
   selectedClass: HeroClassId;
+  selectedDifficulty: DifficultyId;
   purchasedClasses: HeroClassId[];
   selectedStyles: Record<HeroClassId, string>;
   classMastery: Record<HeroClassId, ClassMasteryState>;
@@ -107,6 +113,7 @@ function createDefaultSave(): MetaSaveData {
     metaLevel: 1,
     metaXp: 0,
     selectedClass: 'mage',
+    selectedDifficulty: 'hunter',
     purchasedClasses: [],
     selectedStyles: createDefaultStyles(),
     classMastery: createDefaultMastery(),
@@ -227,6 +234,12 @@ class MetaProgressionManager {
     return true;
   }
 
+  public selectDifficulty(id: DifficultyId): void {
+    if (!DIFFICULTY_IDS.includes(id)) return;
+    this.data.selectedDifficulty = id;
+    this.persist();
+  }
+
   public getUpgradeRank(id: MetaUpgradeId): number {
     return this.data.upgrades[id] ?? 0;
   }
@@ -280,9 +293,11 @@ class MetaProgressionManager {
       HERO_CLASS_IDS.filter((id) => this.isClassUnlocked(id))
     );
 
+    const diffRewardMult = DIFFICULTY_CONFIGS[this.data.selectedDifficulty].rewardMult;
+
     const rawBounty =
       Math.floor(run.elapsedSec / 18) + Math.floor(run.kills / 10) + run.bossKills * 15;
-    const goldBonus = Math.round(rawBounty * bonuses.goldMult);
+    const goldBonus = Math.round(rawBounty * bonuses.goldMult * diffRewardMult);
     const totalGoldEarned = Math.max(1, run.goldCollected + goldBonus);
 
     const rawMetaXp =
@@ -291,7 +306,7 @@ class MetaProgressionManager {
       Math.floor(run.elapsedSec * 0.45) +
       (run.level - 1) * 6 +
       run.bossKills * 35;
-    const metaXpEarned = Math.round(rawMetaXp * bonuses.metaXpMult);
+    const metaXpEarned = Math.round(rawMetaXp * bonuses.metaXpMult * diffRewardMult);
 
     // Update account gold, meta-XP & stats
     this.data.gold += totalGoldEarned;
@@ -437,12 +452,18 @@ class MetaProgressionManager {
           ? parsed.selectedClass
           : 'mage';
 
+      const selectedDifficulty: DifficultyId =
+        parsed.selectedDifficulty && DIFFICULTY_IDS.includes(parsed.selectedDifficulty)
+          ? parsed.selectedDifficulty
+          : 'hunter';
+
       const loaded: MetaSaveData = {
         gold: typeof parsed.gold === 'number' && parsed.gold >= 0 ? Math.floor(parsed.gold) : 0,
         metaLevel,
         metaXp:
           typeof parsed.metaXp === 'number' && parsed.metaXp >= 0 ? Math.floor(parsed.metaXp) : 0,
         selectedClass: HERO_CLASSES[candidateClass].implemented ? candidateClass : 'mage',
+        selectedDifficulty,
         purchasedClasses,
         selectedStyles,
         classMastery,

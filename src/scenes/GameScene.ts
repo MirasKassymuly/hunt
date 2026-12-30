@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { PALETTE } from '../config/Palette';
+import { DIFFICULTY_CONFIGS, type DifficultyConfig } from '../config/Difficulty';
 import { ENEMY_REGISTRY, type EnemyId } from '../config/Enemies';
 import { UPGRADE_REGISTRY, type UpgradeId } from '../config/Upgrades';
 import { metaProgression } from '../state/MetaProgression';
@@ -35,6 +36,7 @@ const AUTO_AIM_RANGE = 520;
 const MAX_ACTIVE_ENEMIES = 150;
 
 export class GameScene extends Phaser.Scene {
+  private difficulty!: DifficultyConfig;
   private player!: Player;
   private pillars!: Phaser.Physics.Arcade.StaticGroup;
   private boltPool!: ProjectilePool;
@@ -159,11 +161,12 @@ export class GameScene extends Phaser.Scene {
     this.pillars = this.physics.add.staticGroup();
     this.buildArenaLayout();
 
-    // Entities & zero-GC systems (selected class + weapon style + meta + class mastery)
+    // Entities & zero-GC systems (selected class + weapon style + meta + class mastery + difficulty)
     const selectedClass = metaProgression.save.selectedClass;
     const selectedStyleId = metaProgression.getSelectedStyleId(selectedClass);
     const metaBonuses = metaProgression.getComputedBonuses();
     const masteryBonuses = metaProgression.getClassMasteryBonuses(selectedClass);
+    this.difficulty = DIFFICULTY_CONFIGS[metaProgression.save.selectedDifficulty];
 
     this.player = new Player(
       this,
@@ -172,15 +175,17 @@ export class GameScene extends Phaser.Scene {
       selectedClass,
       selectedStyleId,
       metaBonuses,
-      masteryBonuses
+      masteryBonuses,
+      this.difficulty.hurtInvulnMs
     );
     this.boltPool = new ProjectilePool(this, 'arcane_bolt', 160, worldBounds);
     this.enemySpitPool = new ProjectilePool(this, 'llama_spit', 80, worldBounds);
     this.bossProjPool = new ProjectilePool(this, 'boss_bone_shard', 96, worldBounds);
     this.enemyPool = new EnemyPool(this, 180);
+    this.enemyPool.setDifficultySpeedMult(this.difficulty.enemySpeedMult);
     this.pickupSystem = new PickupSystem(this, 260);
     this.damageNumbers = new DamageNumbers(this, 64);
-    this.waveDirector = new WaveDirector(worldBounds);
+    this.waveDirector = new WaveDirector(worldBounds, this.difficulty);
     this.weaponSystem = new WeaponSystem(
       this,
       worldBounds,
@@ -806,6 +811,10 @@ export class GameScene extends Phaser.Scene {
       hasBoss,
       (id) => this.enemyPool.getCountById(id)
     );
+    if (this.waveDirector.consumeBloodSurgeFlag()) {
+      this.cameraJuice.addTrauma(0.32);
+      this.events.emit(HUD_BANNER_EVENT, 'КРОВАВЫЙ ПРИЛИВ!', '#ff4d6d');
+    }
     for (const s of spawns) {
       const spawned = this.enemyPool.spawn(s.id, s.x, s.y, s.hpMultiplier, s.damageMultiplier);
       if (spawned && spawned.def.isBoss) {
@@ -1451,15 +1460,15 @@ export class GameScene extends Phaser.Scene {
         this.pickupSystem.spawn(x, y, 'gold', goldValue);
       }
       const def = ENEMY_REGISTRY[enemyId as EnemyId];
-      const lowHp = this.player.hp / Math.max(1, this.player.maxHp) < 0.45;
+      const lowHp = this.player.hp / Math.max(1, this.player.maxHp) < 0.4;
       const elapsedMin = this.waveDirector.elapsedSeconds / 60;
       if (def?.isElite) {
-        if (Math.random() < (lowHp ? 0.42 : 0.28)) {
-          this.pickupSystem.spawn(x, y, 'heal_orb', Math.round(24 + elapsedMin * 2));
+        if (Math.random() < (lowHp ? 0.28 : 0.18)) {
+          this.pickupSystem.spawn(x, y, 'heal_orb', Math.round(20 + elapsedMin * 2));
         }
       } else if (goldChance > 0) {
-        if (Math.random() < (lowHp ? 0.06 : 0.025)) {
-          this.pickupSystem.spawn(x, y, 'heal_orb', Math.round(12 + elapsedMin * 1.5));
+        if (Math.random() < (lowHp ? 0.035 : 0.016)) {
+          this.pickupSystem.spawn(x, y, 'heal_orb', Math.round(11 + elapsedMin * 1.5));
         }
       }
     }
@@ -1819,7 +1828,9 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.worldView,
         this.player.sprite.x,
         this.player.sprite.y
-      )
+      ),
+      this.difficulty.shortLabel,
+      this.difficulty.colorHex
     );
     this.events.emit(HUD_UPDATE_EVENT, snap);
   }

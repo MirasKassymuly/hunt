@@ -150,6 +150,7 @@ export class EnemyPool {
   private lastPlayerX = 0;
   private lastPlayerY = 0;
   private hasPlayerPos = false;
+  private difficultySpeedMult = 1;
 
   constructor(scene: Phaser.Scene, poolSize = 160) {
     this.scene = scene;
@@ -210,6 +211,10 @@ export class EnemyPool {
 
   public get activeCount(): number {
     return this.active.length;
+  }
+
+  public setDifficultySpeedMult(mult: number): void {
+    this.difficultySpeedMult = Math.max(0.5, mult);
   }
 
   public getCountById(id: EnemyId): number {
@@ -849,12 +854,21 @@ export class EnemyPool {
     }
   }
 
+  private getEffectiveSpeed(e: PooledEnemy, extraMult = 1): number {
+    return (
+      e.def.speed *
+      extraMult *
+      e.slowFactor *
+      (e.frenzyMs > 0 ? 1.35 : 1) *
+      this.difficultySpeedMult
+    );
+  }
+
   private updateMelee(e: PooledEnemy, px: number, py: number): void {
     // Stagger heavy vector math across 4 frames for swarms
     if (this.frameCounter % 4 === e.aiTickOffset || e.knockVx !== 0 || e.knockVy !== 0) {
       const angle = Math.atan2(py - e.y, px - e.x);
-      const frenzyMult = e.frenzyMs > 0 ? 1.35 : 1;
-      const spd = e.def.speed * e.slowFactor * frenzyMult;
+      const spd = this.getEffectiveSpeed(e);
       e.setVelocity(
         Math.cos(angle) * spd + e.knockVx,
         Math.sin(angle) * spd + e.knockVy
@@ -870,7 +884,6 @@ export class EnemyPool {
     playerVx: number,
     playerVy: number
   ): void {
-    const frenzyMult = e.frenzyMs > 0 ? 1.35 : 1;
     e.actionTimerMs -= delta;
 
     if (e.behaviorPhase === 'windup') {
@@ -903,7 +916,7 @@ export class EnemyPool {
 
     if (e.behaviorPhase === 'lunge') {
       e.phaseTimerMs -= delta;
-      const lungeSpeed = e.def.speed * 1.75 * e.slowFactor * frenzyMult;
+      const lungeSpeed = this.getEffectiveSpeed(e, 1.75);
       e.setVelocity(
         Math.cos(e.facingAngle) * lungeSpeed + e.knockVx,
         Math.sin(e.facingAngle) * lungeSpeed + e.knockVy
@@ -930,7 +943,7 @@ export class EnemyPool {
 
     if (this.frameCounter % 3 === e.aiTickOffset % 3 || e.knockVx !== 0 || e.knockVy !== 0) {
       const angle = Math.atan2(py - e.y, px - e.x);
-      const spd = e.def.speed * e.slowFactor * frenzyMult;
+      const spd = this.getEffectiveSpeed(e);
       e.setVelocity(
         Math.cos(angle) * spd + e.knockVx,
         Math.sin(angle) * spd + e.knockVy
@@ -947,7 +960,6 @@ export class EnemyPool {
     playerVy: number,
     callbacks: EnemyUpdateCallbacks
   ): void {
-    const frenzyMult = e.frenzyMs > 0 ? 1.35 : 1;
     const dx = px - e.x;
     const dy = py - e.y;
     const dist = Math.hypot(dx, dy);
@@ -991,7 +1003,7 @@ export class EnemyPool {
     } else if (dist < preferred - 95) {
       moveMult = -0.65;
     }
-    const spd = e.def.speed * e.slowFactor * frenzyMult;
+    const spd = this.getEffectiveSpeed(e);
     e.setVelocity(
       Math.cos(angle) * spd * moveMult + e.knockVx,
       Math.sin(angle) * spd * moveMult + e.knockVy
@@ -1094,10 +1106,9 @@ export class EnemyPool {
       e.setScale(0.88, 1.15);
     }
 
-    const frenzyMult = e.frenzyMs > 0 ? 1.35 : 1;
     const hopMult = isHopping ? 1.45 : 0.25;
     const angle = Math.atan2(py - e.y, px - e.x);
-    const spd = e.def.speed * hopMult * e.slowFactor * frenzyMult;
+    const spd = this.getEffectiveSpeed(e, hopMult);
     e.setVelocity(
       Math.cos(angle) * spd + e.knockVx,
       Math.sin(angle) * spd + e.knockVy
@@ -1140,7 +1151,7 @@ export class EnemyPool {
     if (e.behaviorPhase === 'lunge') {
       e.shieldActive = true;
       e.phaseTimerMs -= delta;
-      const lungeSpd = 175 * e.slowFactor * frenzyMult;
+      const lungeSpd = 175 * e.slowFactor * frenzyMult * this.difficultySpeedMult;
       e.setVelocity(
         Math.cos(e.facingAngle) * lungeSpd + e.knockVx * 0.2,
         Math.sin(e.facingAngle) * lungeSpd + e.knockVy * 0.2
@@ -1191,7 +1202,7 @@ export class EnemyPool {
       e.facingAngle = Phaser.Math.Angle.Wrap(e.facingAngle + Math.sign(diff) * maxTurn);
     }
 
-    const spd = e.def.speed * e.slowFactor * frenzyMult;
+    const spd = this.getEffectiveSpeed(e);
     e.setVelocity(
       Math.cos(angleToPlayer) * spd + e.knockVx,
       Math.sin(angleToPlayer) * spd + e.knockVy
@@ -1310,7 +1321,7 @@ export class EnemyPool {
 
     if (e.behaviorPhase === 'lunge') {
       e.phaseTimerMs -= delta;
-      const lungeSpd = 290 * e.slowFactor * frenzyMult;
+      const lungeSpd = 290 * e.slowFactor * frenzyMult * this.difficultySpeedMult;
       e.setVelocity(
         Math.cos(e.facingAngle) * lungeSpd + e.knockVx * 0.4,
         Math.sin(e.facingAngle) * lungeSpd + e.knockVy * 0.4
@@ -1345,7 +1356,7 @@ export class EnemyPool {
     e.vulnMult = 1;
     e.isIntangible = false;
     const angle = Math.atan2(py - e.y, px - e.x);
-    const spd = e.def.speed * e.slowFactor * frenzyMult;
+    const spd = this.getEffectiveSpeed(e);
     e.setVelocity(
       Math.cos(angle) * spd + e.knockVx,
       Math.sin(angle) * spd + e.knockVy
@@ -1368,8 +1379,6 @@ export class EnemyPool {
     py: number,
     callbacks: EnemyUpdateCallbacks
   ): void {
-    const frenzyMult = e.frenzyMs > 0 ? 1.35 : 1;
-
     // Even cycle: 2600ms ruby frenzy channel aura
     if (e.behaviorPhase === 'channel') {
       e.phaseTimerMs -= delta;
@@ -1454,7 +1463,7 @@ export class EnemyPool {
     const dy = py - e.y;
     const dist = Math.hypot(dx, dy);
     const angle = Math.atan2(dy, dx);
-    const spd = e.def.speed * e.slowFactor * frenzyMult;
+    const spd = this.getEffectiveSpeed(e);
 
     let vx = 0;
     let vy = 0;
@@ -1649,7 +1658,7 @@ export class EnemyPool {
       const dy = e.targetY - e.y;
       const dist = Math.hypot(dx, dy);
       const lungeAngle = Math.atan2(dy, dx);
-      const slamSpeed = (phase2 ? 460 : 400) * e.slowFactor * frenzyMult;
+      const slamSpeed = (phase2 ? 460 : 400) * e.slowFactor * frenzyMult * this.difficultySpeedMult;
       const radius = e.bossSubStep === 0 ? 78 : 90;
 
       if (dist > 20 && e.phaseTimerMs > 0) {
@@ -1849,7 +1858,7 @@ export class EnemyPool {
     // Chase state
     e.bossDashThroughPillars = false;
     e.vulnMult = 1;
-    const chaseSpd = e.def.speed * (phase2 ? 1.14 : 1) * e.slowFactor * frenzyMult;
+    const chaseSpd = this.getEffectiveSpeed(e, phase2 ? 1.14 : 1);
     e.setVelocity(
       Math.cos(angleToPlayer) * chaseSpd + e.knockVx,
       Math.sin(angleToPlayer) * chaseSpd + e.knockVy
@@ -1902,7 +1911,6 @@ export class EnemyPool {
     py: number,
     callbacks: EnemyUpdateCallbacks
   ): void {
-    const frenzyMult = e.frenzyMs > 0 ? 1.35 : 1;
     const angleToPlayer = Math.atan2(py - e.y, px - e.x);
     const phase2 = e.bossPhase >= 2;
 
@@ -2159,7 +2167,7 @@ export class EnemyPool {
 
     // Chase state
     e.vulnMult = 1;
-    const chaseSpd = e.def.speed * (phase2 ? 1.12 : 1) * e.slowFactor * frenzyMult;
+    const chaseSpd = this.getEffectiveSpeed(e, phase2 ? 1.12 : 1);
     e.setVelocity(
       Math.cos(angleToPlayer) * chaseSpd + e.knockVx,
       Math.sin(angleToPlayer) * chaseSpd + e.knockVy
@@ -2259,7 +2267,7 @@ export class EnemyPool {
       e.auxTimerMs -= delta;
       e.bossDashThroughPillars = true;
 
-      const chargeSpeed = 620 * e.slowFactor * frenzyMult;
+      const chargeSpeed = 620 * e.slowFactor * frenzyMult * this.difficultySpeedMult;
       e.setVelocity(
         Math.cos(e.bossAimAngle) * chargeSpeed,
         Math.sin(e.bossAimAngle) * chargeSpeed
@@ -2352,7 +2360,7 @@ export class EnemyPool {
       if (e.flashMs <= 0) e.setTint(0xff1f4b);
 
       // Slowed movement during 1900ms spiral channel
-      const slowSpd = e.def.speed * 0.35 * e.slowFactor * frenzyMult;
+      const slowSpd = this.getEffectiveSpeed(e, 0.35);
       e.setVelocity(
         Math.cos(angleToPlayer) * slowSpd + e.knockVx * 0.3,
         Math.sin(angleToPlayer) * slowSpd + e.knockVy * 0.3
@@ -2397,7 +2405,7 @@ export class EnemyPool {
     e.bossDashThroughPillars = false;
     e.vulnMult = 1;
     const phaseSpdMult = phase >= 3 ? 1.18 : phase === 2 ? 1.09 : 1;
-    const chaseSpd = e.def.speed * phaseSpdMult * e.slowFactor * frenzyMult;
+    const chaseSpd = this.getEffectiveSpeed(e, phaseSpdMult);
     e.setVelocity(
       Math.cos(angleToPlayer) * chaseSpd + e.knockVx,
       Math.sin(angleToPlayer) * chaseSpd + e.knockVy

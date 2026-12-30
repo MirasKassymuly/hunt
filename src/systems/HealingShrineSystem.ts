@@ -12,11 +12,11 @@ export interface ShrineCallbacks {
   onShrineActivate: (x: number, y: number, healAmount: number, shockwaveRadius: number) => void;
 }
 
-const FIRST_SPAWN_DELAY_MS = 38000;
-const RESPAWN_COOLDOWN_MS = 52000;
+const FIRST_SPAWN_DELAY_MS = 48000;
+const RESPAWN_COOLDOWN_MS = 68000;
 const SHRINE_LIFETIME_MS = 38000;
 const SANCTUARY_RADIUS = 58;
-const CHANNEL_DURATION_MS = 1800;
+const CHANNEL_DURATION_MS = 2200;
 const CHANNEL_DECAY_RATE = 0.45;
 const SHOCKWAVE_RADIUS = 165;
 const WORLD_INSET = 96;
@@ -79,7 +79,7 @@ export class HealingShrineSystem {
       if (this.channelMs >= CHANNEL_DURATION_MS) {
         const sx = this.shrineX;
         const sy = this.shrineY;
-        const healAmount = Math.max(30, Math.round(player.maxHp * 0.35));
+        const healAmount = Math.max(25, Math.round(player.maxHp * 0.28));
         this.deactivate();
         callbacks.onShrineActivate(sx, sy, healAmount, SHOCKWAVE_RADIUS);
         return;

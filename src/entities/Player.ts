@@ -46,6 +46,8 @@ export interface PlayerHudSnapshot {
   flaskKillProgress: number;
   flaskKillsPerCharge: number;
   shrine: ShrineHudInfo | null;
+  difficultyLabel: string;
+  difficultyColor: string;
 }
 
 export class Player {
@@ -72,9 +74,9 @@ export class Player {
   public hpRegenPerSec: number;
   public healingReceivedMult = 1;
   public readonly maxFlaskCharges = 2;
-  public flaskCharges = 2;
+  public flaskCharges = 1;
   public flaskKillProgress = 0;
-  public readonly flaskKillsPerCharge = 55;
+  public readonly flaskKillsPerCharge = 75;
   public damageMultiplier = 1;
   public cooldownMultiplier: number;
   public moveSpeed: number;
@@ -124,6 +126,7 @@ export class Player {
 
   private readonly dashSpeed = 570;
   private readonly dashDurationMs = 150;
+  private readonly hurtInvulnDurationMs: number;
 
   private isDashing = false;
   private dashTimerMs = 0;
@@ -149,12 +152,14 @@ export class Player {
     classId: HeroClassId,
     styleId: string,
     metaBonuses: ComputedMetaBonuses,
-    masteryBonuses: ClassMasteryBonuses
+    masteryBonuses: ClassMasteryBonuses,
+    hurtInvulnMs = 420
   ) {
     this.scene = scene;
     this.heroClass = HERO_CLASSES[classId];
     this.weaponStyle = getHeroStyle(classId, styleId);
     this.masteryBonuses = masteryBonuses;
+    this.hurtInvulnDurationMs = hurtInvulnMs;
 
     const mMult = masteryBonuses.masterStatMult;
     const styleBonuses = this.weaponStyle.bonuses;
@@ -296,8 +301,8 @@ export class Player {
   public useFlask(): number {
     if (this.isDead || this.flaskCharges <= 0 || this.hp >= this.maxHp) return 0;
     this.flaskCharges--;
-    const healed = this.heal(Math.max(30, Math.round(this.maxHp * 0.35)), true);
-    this.hurtInvulnMs = Math.max(this.hurtInvulnMs, 320);
+    const healed = this.heal(Math.max(25, Math.round(this.maxHp * 0.28)), true);
+    this.hurtInvulnMs = Math.max(this.hurtInvulnMs, 240);
     soundFX.play('heal', { pitchSemitones: 2, volume: 1.15 });
     return healed;
   }
@@ -326,7 +331,7 @@ export class Player {
     const mitigated = amount * (1 - this.getEffectiveDamageReduction());
     const dealt = Math.max(1, Math.round(mitigated));
     this.hp = Math.max(0, this.hp - dealt);
-    this.hurtInvulnMs = 680;
+    this.hurtInvulnMs = this.hurtInvulnDurationMs;
 
     if (this.heroClass.id === 'vampire') {
       const missingRatio = 1 - this.hp / Math.max(1, this.maxHp);
@@ -372,7 +377,9 @@ export class Player {
     spells: ActiveSpellHudItem[],
     ultimate: UltimateHudSnapshot,
     classStatus: ClassStatusHudBadge | null = null,
-    shrine: ShrineHudInfo | null = null
+    shrine: ShrineHudInfo | null = null,
+    difficultyLabel = 'ОХОТНИК',
+    difficultyColor = '#d8ccb8'
   ): PlayerHudSnapshot {
     const ratio =
       this.dashCooldownRemainingMs <= 0
@@ -403,6 +410,8 @@ export class Player {
       flaskKillProgress: this.flaskKillProgress,
       flaskKillsPerCharge: this.flaskKillsPerCharge,
       shrine,
+      difficultyLabel,
+      difficultyColor,
     };
   }
 
@@ -466,7 +475,7 @@ export class Player {
         if (this.hurtInvulnMs === 0) {
           this.sprite.setAlpha(1);
           this.sprite.clearTint();
-        } else if (this.hurtInvulnMs < 540) {
+        } else if (this.hurtInvulnMs < Math.max(0, this.hurtInvulnDurationMs - 140)) {
           this.sprite.clearTint();
         }
       }

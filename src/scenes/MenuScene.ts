@@ -8,6 +8,11 @@ import {
   type HeroClassId,
 } from '../config/Classes';
 import {
+  DIFFICULTY_CONFIGS,
+  DIFFICULTY_IDS,
+  type DifficultyId,
+} from '../config/Difficulty';
+import {
   META_UPGRADES,
   META_UPGRADE_IDS,
   type MetaUpgradeId,
@@ -94,6 +99,15 @@ export class MenuScene extends Phaser.Scene {
     }
   >();
 
+  // Footer difficulty selector refs
+  private difficultyButtons = new Map<
+    DifficultyId,
+    {
+      bg: Phaser.GameObjects.Rectangle;
+      label: Phaser.GameObjects.Text;
+    }
+  >();
+
   constructor() {
     super({ key: 'MenuScene' });
   }
@@ -105,6 +119,7 @@ export class MenuScene extends Phaser.Scene {
     this.focusedClassId = metaProgression.save.selectedClass;
     this.rosterTiles.clear();
     this.upgradeRows.clear();
+    this.difficultyButtons.clear();
     this.styleButtons = [];
 
     // Crypt tiled background + candlelit vignette
@@ -657,23 +672,68 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private buildFooter(ornaments: Phaser.GameObjects.Graphics): void {
+    // Left block: 3-tier Obsidian Reliquary Difficulty Selector
+    this.add
+      .text(32, 478, 'СЛОЖНОСТЬ:', {
+        fontFamily: 'monospace',
+        fontSize: '9px',
+        fontStyle: 'bold',
+        color: PALETTE.uiGoldMutedHex,
+      })
+      .setOrigin(0, 0.5)
+      .setDepth(10);
+
+    const diffXs = [84, 194, 304];
+    DIFFICULTY_IDS.forEach((id, idx) => {
+      const cfg = DIFFICULTY_CONFIGS[id];
+      const bx = diffXs[idx];
+      const by = 502;
+      const bg = this.add
+        .rectangle(bx, by, 104, 26, PALETTE.uiPanelBg, 0.9)
+        .setStrokeStyle(1, PALETTE.uiDivider)
+        .setDepth(10)
+        .setInteractive({ useHandCursor: true });
+
+      const bonusPct = Math.round((cfg.rewardMult - 1) * 100);
+      const pillText = bonusPct > 0 ? `${cfg.shortLabel} +${bonusPct}%` : cfg.shortLabel;
+      const label = this.add
+        .text(bx, by, pillText, {
+          fontFamily: 'monospace',
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: PALETTE.uiParchmentMutedHex,
+        })
+        .setOrigin(0.5)
+        .setDepth(11);
+
+      bg.on('pointerdown', () => {
+        metaProgression.selectDifficulty(id);
+        const pitch = idx === 0 ? -2 : idx === 1 ? 0 : 3;
+        soundFX.play('toggle', { pitchSemitones: pitch });
+        this.refreshUI();
+      });
+
+      this.difficultyButtons.set(id, { bg, label });
+    });
+
+    // Center-right Start CTA
     const startBtn = this.add
-      .rectangle(480, 498, 466, 42, PALETTE.uiCrimsonDark)
+      .rectangle(576, 498, 388, 38, PALETTE.uiCrimsonDark)
       .setStrokeStyle(2, PALETTE.uiGoldBright)
       .setDepth(10)
       .setInteractive({ useHandCursor: true });
 
-    drawReliquaryFrame(ornaments, 480, 498, 466, 42, {
-      cornerSize: 10,
+    drawReliquaryFrame(ornaments, 576, 498, 388, 38, {
+      cornerSize: 9,
       brassColor: PALETTE.uiGoldBright,
       accentColor: PALETTE.uiGoldBright,
       innerRule: false,
     });
 
     this.startBtnLabel = this.add
-      .text(480, 498, 'В БОЙ — НАЧАТЬ ОХОТУ  [ENTER]', {
+      .text(576, 498, 'В БОЙ — НАЧАТЬ ОХОТУ  [ENTER]', {
         fontFamily: 'monospace',
-        fontSize: '13px',
+        fontSize: '11px',
         fontStyle: 'bold',
         color: PALETTE.uiParchmentHex,
         stroke: '#090610',
@@ -693,9 +753,9 @@ export class MenuScene extends Phaser.Scene {
     startBtn.on('pointerdown', () => this.startRun());
 
     const resetText = this.add
-      .text(926, 514, '[Сброс прогресса]', {
+      .text(934, 502, '[Сброс прогресса]', {
         fontFamily: 'monospace',
-        fontSize: '10px',
+        fontSize: '9px',
         color: PALETTE.uiParchmentDimHex,
       })
       .setOrigin(1, 0.5)
@@ -920,6 +980,21 @@ export class MenuScene extends Phaser.Scene {
       } else {
         ui.btnBg.setFillStyle(PALETTE.uiPanelBg).setStrokeStyle(1, PALETTE.uiDivider);
         ui.btnText.setText(`${nextCost} g`).setColor(PALETTE.uiParchmentDimHex);
+      }
+    }
+
+    // Update Difficulty Selector pills
+    for (const id of DIFFICULTY_IDS) {
+      const btn = this.difficultyButtons.get(id);
+      if (!btn) continue;
+      const cfg = DIFFICULTY_CONFIGS[id];
+      const isSelected = save.selectedDifficulty === id;
+      if (isSelected) {
+        btn.bg.setFillStyle(PALETTE.uiPanelSelected, 0.98).setStrokeStyle(2, cfg.borderColor, 1);
+        btn.label.setColor(cfg.colorHex).setAlpha(1);
+      } else {
+        btn.bg.setFillStyle(PALETTE.uiPanelBg, 0.84).setStrokeStyle(1, PALETTE.uiDivider, 0.85);
+        btn.label.setColor(PALETTE.uiParchmentDimHex).setAlpha(0.75);
       }
     }
   }

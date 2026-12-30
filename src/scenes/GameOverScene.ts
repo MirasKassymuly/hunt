@@ -4,6 +4,7 @@ import {
   HERO_CLASSES,
   type HeroClassId,
 } from '../config/Classes';
+import { DIFFICULTY_CONFIGS } from '../config/Difficulty';
 import {
   PALETTE,
   drawOrnamentalRule,
@@ -75,8 +76,10 @@ export class GameOverScene extends Phaser.Scene {
       innerRule: true,
     });
 
+    const diff = DIFFICULTY_CONFIGS[metaProgression.save.selectedDifficulty];
+
     this.add
-      .text(480, 62, extracted ? 'ХРОНИКА ЗАБЕГА' : 'ВЫ ПАЛИ В СКЛЕПЕ', {
+      .text(480, 56, extracted ? 'ХРОНИКА ЗАБЕГА' : 'ВЫ ПАЛИ В СКЛЕПЕ', {
         fontFamily: 'monospace',
         fontSize: '26px',
         fontStyle: 'bold',
@@ -94,18 +97,30 @@ export class GameOverScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(6);
 
+    this.add
+      .text(480, 81, `СЛОЖНОСТЬ: ${diff.shortLabel} (${diff.rewardTag})`, {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: diff.colorHex,
+        stroke: '#090610',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(6);
+
     if (this.reward.isNewBestTime && this.summary.elapsedSec >= 5) {
       this.add
-        .text(480, 88, '★ НОВЫЙ РЕКОРД ВЫЖИВАНИЯ! ★', {
+        .text(480, 97, '★ НОВЫЙ РЕКОРД ВЫЖИВАНИЯ! ★', {
           fontFamily: 'monospace',
-          fontSize: '12px',
+          fontSize: '11px',
           fontStyle: 'bold',
           color: PALETTE.uiGoldHex,
         })
         .setOrigin(0.5)
         .setDepth(5);
     } else {
-      drawOrnamentalRule(ledgerGfx, 480, 88, 220, PALETTE.uiGoldBrass, 0.78);
+      drawOrnamentalRule(ledgerGfx, 480, 97, 220, PALETTE.uiGoldBrass, 0.78);
     }
 
     const totalSec = Math.floor(this.summary.elapsedSec);

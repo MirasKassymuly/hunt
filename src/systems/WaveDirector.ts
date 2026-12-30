@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { DIFFICULTY_CONFIGS, type DifficultyConfig } from '../config/Difficulty';
 import { ENEMY_REGISTRY, REGULAR_ENEMY_IDS, type EnemyId } from '../config/Enemies';
 
 export const ENABLED_BOSS_IDS: EnemyId[] = ['skeleton_hand', 'bell_warden', 'crimson_stag'];
@@ -16,7 +17,8 @@ export interface SpawnInstruction {
 /**
  * Endless escalating wave director.
  * - Unlocks all 7 regular enemy archetypes over time with dynamic weights & maxConcurrent caps
- * - Triggers memorable one-shot Signature Beats (90s toad surge, 180s golem+llama phalanx)
+ * - Triggers memorable one-shot Signature Beats (52s toad surge, 115s golem+llama phalanx)
+ * - Triggers periodic Blood Surges («Кровавый прилив») every 45s from 95s (deferred during boss fights)
  * - Cycles enabled bosses (deferred while an active boss is still alive) and eases mob pressure during boss fights
  * - Reuses outBuffer & pre-allocated instruction slots for Zero-GC per-frame updates
  */
@@ -26,15 +28,19 @@ export class WaveDirector {
   private nextBossTimeSec = INITIAL_BOSS_SCHEDULE_SEC[0];
   private bossCountSpawned = 0;
   private openingWaveTriggered = false;
-  private beat90Triggered = false;
-  private beat180Triggered = false;
+  private beat52Triggered = false;
+  private beat115Triggered = false;
+  private nextBloodSurgeSec = 95;
+  private bloodSurgeJustTriggered = false;
 
   private readonly worldBounds: Phaser.Geom.Rectangle;
+  private readonly difficulty: DifficultyConfig;
   private readonly bossIntervalSec = 95;
 
   // Zero-GC reusable buffers
   private readonly outBuffer: SpawnInstruction[] = [];
   private readonly instructionPool: SpawnInstruction[] = [];
+  private readonly surgePool: EnemyId[] = [];
   private readonly tempPoint = { x: 0, y: 0 };
   private readonly pendingCounts: Record<EnemyId, number> = {
     slime: 0,
@@ -49,8 +55,12 @@ export class WaveDirector {
     crimson_stag: 0,
   };
 
-  constructor(worldBounds: Phaser.Geom.Rectangle) {
+  constructor(
+    worldBounds: Phaser.Geom.Rectangle,
+    difficulty: DifficultyConfig = DIFFICULTY_CONFIGS.hunter
+  ) {
     this.worldBounds = worldBounds;
+    this.difficulty = difficulty;
     for (let i = 0; i < 24; i++) {
       this.instructionPool.push({
         id: 'slime',
@@ -64,6 +74,12 @@ export class WaveDirector {
 
   public get elapsedSeconds(): number {
     return this.elapsedSec;
+  }
+
+  public consumeBloodSurgeFlag(): boolean {
+    const triggered = this.bloodSurgeJustTriggered;
+    this.bloodSurgeJustTriggered = false;
+    return triggered;
   }
 
   public update(
@@ -82,8 +98,10 @@ export class WaveDirector {
     this.resetPendingCounts();
 
     const elapsedMin = this.elapsedSec / 60;
-    const hpMultiplier = 1 + elapsedMin * 0.36 + Math.pow(elapsedMin, 1.38) * 0.07;
-    const damageMultiplier = 1 + elapsedMin * 0.14;
+    const hpMultiplier =
+      (1 + elapsedMin * 0.55 + Math.pow(elapsedMin, 1.52) * 0.14) * this.difficulty.enemyHpMult;
+    const damageMultiplier =
+      (1 + elapsedMin * 0.24 + Math.pow(elapsedMin, 1.3) * 0.05) * this.difficulty.enemyDmgMult;
 
     // Opening ring at 0.15s so the arena is immediately alive
     if (!this.openingWaveTriggered && this.elapsedSec >= 0.15) {
@@ -115,24 +133,24 @@ export class WaveDirector {
         bossId,
         pos.x,
         pos.y,
-        1 + loopIdx * 0.85,
-        1 + loopIdx * 0.16
+        (1 + loopIdx * 0.85) * this.difficulty.enemyHpMult,
+        (1 + loopIdx * 0.16) * this.difficulty.enemyDmgMult
       );
     }
 
-    // Signature Beat #1 (90s): Bloat Toad unlock surge (3x bloat_toad)
-    if (!this.beat90Triggered && this.elapsedSec >= 90) {
-      this.beat90Triggered = true;
-      for (let i = 0; i < 3; i++) {
+    // Signature Beat #1 (52s): Bloat Toad unlock surge (4x bloat_toad)
+    if (!this.beat52Triggered && this.elapsedSec >= 52) {
+      this.beat52Triggered = true;
+      for (let i = 0; i < 4; i++) {
         if (activeEnemyCount + this.outBuffer.length >= maxActiveEnemies) break;
         const pos = this.pickOffscreenPoint(camView, 72);
         this.pushInstruction('bloat_toad', pos.x, pos.y, hpMultiplier, damageMultiplier);
       }
     }
 
-    // Signature Beat #2 (180s): Phalanx formation (2x crypt_golem + 3x llama)
-    if (!this.beat180Triggered && this.elapsedSec >= 180) {
-      this.beat180Triggered = true;
+    // Signature Beat #2 (115s): Phalanx formation (2x crypt_golem + 3x llama)
+    if (!this.beat115Triggered && this.elapsedSec >= 115) {
+      this.beat115Triggered = true;
       const anchor = this.pickOffscreenPoint(camView, 76);
       const anchorX = anchor.x;
       const anchorY = anchor.y;
@@ -155,10 +173,39 @@ export class WaveDirector {
       }
     }
 
+    // Blood Surge («Кровавый прилив») every 45s starting at 95s (deferred 12s if a boss is active)
+    if (this.elapsedSec >= this.nextBloodSurgeSec) {
+      if (hasActiveBoss) {
+        this.nextBloodSurgeSec = this.elapsedSec + 12;
+      } else {
+        this.nextBloodSurgeSec = this.elapsedSec + 45;
+        this.bloodSurgeJustTriggered = true;
+
+        this.surgePool.length = 0;
+        if (this.isEligibleRegular('rabbit', getCountById)) this.surgePool.push('rabbit');
+        if (this.isEligibleRegular('bloat_toad', getCountById)) this.surgePool.push('bloat_toad');
+        if (this.isEligibleRegular('veil_wraith', getCountById)) this.surgePool.push('veil_wraith');
+        if (this.surgePool.length === 0) this.surgePool.push('rabbit');
+
+        for (let i = 0; i < 7; i++) {
+          if (activeEnemyCount + this.outBuffer.length >= maxActiveEnemies) break;
+          const candidate = this.surgePool[i % this.surgePool.length];
+          const mobId: EnemyId = this.isEligibleRegular(candidate, getCountById)
+            ? candidate
+            : 'rabbit';
+          const pos = this.pickEdgePoint(camView, i % 4, 40);
+          this.pushInstruction(mobId, pos.x, pos.y, hpMultiplier, damageMultiplier);
+        }
+      }
+    }
+
     const remainingCapacity = maxActiveEnemies - (activeEnemyCount + this.outBuffer.length);
     if (this.spawnTimerMs <= 0 && remainingCapacity > 0) {
-      // Smooth hyperbolic cadence: 0.92s -> 0.43s; eased by x1.28 during boss fights
-      const baseIntervalMs = Math.max(430, Math.round(920 / (1 + elapsedMin * 0.19)));
+      // Smooth hyperbolic cadence scaled by difficulty spawnRateMult (floor 340ms); eased by x1.28 during boss fights
+      const baseIntervalMs = Math.max(
+        340,
+        Math.round(920 / (1 + elapsedMin * 0.19) / this.difficulty.spawnRateMult)
+      );
       this.spawnTimerMs = hasActiveBoss ? Math.round(baseIntervalMs * 1.28) : baseIntervalMs;
 
       // Pack size grows smoothly: 2..3 early -> up to 9 late (capped at 4 during boss fights)
@@ -254,18 +301,50 @@ export class WaveDirector {
       case 'rabbit':
         return Math.min(10, 6 + elapsedMin * 0.45);
       case 'llama':
-        return Math.min(7.5, 4 + Math.max(0, elapsedMin - 0.63) * 0.4);
+        return Math.min(7.5, 4 + Math.max(0, elapsedMin - 0.4) * 0.4);
       case 'bloat_toad':
-        return Math.min(8.5, 6 + Math.max(0, elapsedMin - 1.5) * 0.45);
+        return Math.min(8.5, 6 + Math.max(0, elapsedMin - 0.87) * 0.45);
       case 'crypt_golem':
-        return Math.min(6.5, 4 + Math.max(0, elapsedMin - 2.17) * 0.35);
+        return Math.min(6.5, 4 + Math.max(0, elapsedMin - 1.37) * 0.35);
       case 'veil_wraith':
-        return Math.min(8, 5 + Math.max(0, elapsedMin - 3.33) * 0.5);
+        return Math.min(8, 5 + Math.max(0, elapsedMin - 2.0) * 0.5);
       case 'cult_goat':
-        return Math.min(5, 3 + Math.max(0, elapsedMin - 4.5) * 0.3);
+        return Math.min(5, 3 + Math.max(0, elapsedMin - 2.75) * 0.3);
       default:
         return ENEMY_REGISTRY[id].spawnWeight;
     }
+  }
+
+  private pickEdgePoint(
+    camView: Phaser.Geom.Rectangle,
+    edge: number,
+    pad: number
+  ): { x: number; y: number } {
+    const minX = this.worldBounds.x + 40;
+    const maxX = this.worldBounds.right - 40;
+    const minY = this.worldBounds.y + 40;
+    const maxY = this.worldBounds.bottom - 40;
+
+    let x = camView.centerX;
+    let y = camView.centerY;
+
+    if (edge === 0) {
+      x = Phaser.Math.FloatBetween(camView.left - pad, camView.right + pad);
+      y = camView.top - pad;
+    } else if (edge === 1) {
+      x = Phaser.Math.FloatBetween(camView.left - pad, camView.right + pad);
+      y = camView.bottom + pad;
+    } else if (edge === 2) {
+      x = camView.left - pad;
+      y = Phaser.Math.FloatBetween(camView.top - pad, camView.bottom + pad);
+    } else {
+      x = camView.right + pad;
+      y = Phaser.Math.FloatBetween(camView.top - pad, camView.bottom + pad);
+    }
+
+    this.tempPoint.x = Phaser.Math.Clamp(x, minX, maxX);
+    this.tempPoint.y = Phaser.Math.Clamp(y, minY, maxY);
+    return this.tempPoint;
   }
 
   private pickOffscreenPoint(

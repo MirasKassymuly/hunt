@@ -47,6 +47,7 @@ export class HudScene extends Phaser.Scene {
   private muteText!: Phaser.GameObjects.Text;
   private flaskText!: Phaser.GameObjects.Text;
   private flaskBarFill!: Phaser.GameObjects.Rectangle;
+  private difficultyText!: Phaser.GameObjects.Text;
 
   private bossContainer!: Phaser.GameObjects.Container;
   private bossBg!: Phaser.GameObjects.Rectangle;
@@ -445,6 +446,19 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setDepth(12);
 
+    // Compact Difficulty tag cleanly below [F] ФЛЯГА (zero overlap with Boss HUD 2.0)
+    this.difficultyText = this.add
+      .text(flaskX, topY + 111, 'РЕЖИМ: ОХОТНИК', {
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: PALETTE.uiParchmentMutedHex,
+        stroke: '#090610',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5)
+      .setDepth(11);
+
     // Dramatic boss spawn / phase change banner (separate channel above regular banner)
     this.bossBannerText = this.add
       .text(480, 114, '', {
@@ -780,6 +794,11 @@ export class HudScene extends Phaser.Scene {
       );
       this.flaskBarFill.setScale(flaskRatio, 1).setFillStyle(0x52e59a);
     }
+
+    // Difficulty mode tag
+    this.difficultyText
+      .setText(`РЕЖИМ: ${snap.difficultyLabel}`)
+      .setColor(snap.difficultyColor);
 
     // Off-screen emerald Healing Shrine pointer
     if (snap.shrine && !snap.shrine.onScreen) {
