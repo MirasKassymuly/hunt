@@ -39,6 +39,7 @@ export interface MetaSaveData {
 
 export interface ComputedMetaBonuses {
   bonusHp: number;
+  baseHpRegenPerSec: number;
   damageMult: number;
   speedMult: number;
   goldMult: number;
@@ -111,6 +112,7 @@ function createDefaultSave(): MetaSaveData {
     classMastery: createDefaultMastery(),
     upgrades: {
       meta_vitality: 0,
+      meta_regen: 0,
       meta_might: 0,
       meta_swiftness: 0,
       meta_greed: 0,
@@ -259,6 +261,7 @@ class MetaProgressionManager {
 
     return {
       bonusHp: u.meta_vitality * 12 + extraLevels * 3,
+      baseHpRegenPerSec: u.meta_regen * 0.5,
       damageMult: 1 + u.meta_might * 0.07 + levelDmgBonus,
       speedMult: 1 + u.meta_swiftness * 0.06,
       goldMult: 1 + u.meta_greed * 0.12 + extraLevels * 0.02,

@@ -9,6 +9,7 @@ import {
 import type { ClassMasteryBonuses, ComputedMetaBonuses } from '../state/MetaProgression';
 import { soundFX } from '../assets/SoundFX';
 import type { BossHudInfo } from '../systems/EnemyPool';
+import type { ShrineHudInfo } from '../systems/HealingShrineSystem';
 import type { UltimateHudSnapshot } from '../systems/UltimateSystem';
 import type { ActiveSpellHudItem } from '../systems/WeaponSystem';
 
@@ -40,6 +41,11 @@ export interface PlayerHudSnapshot {
   spells: ActiveSpellHudItem[];
   ultimate: UltimateHudSnapshot;
   classStatus: ClassStatusHudBadge | null;
+  flaskCharges: number;
+  maxFlaskCharges: number;
+  flaskKillProgress: number;
+  flaskKillsPerCharge: number;
+  shrine: ShrineHudInfo | null;
 }
 
 export class Player {
@@ -58,10 +64,17 @@ export class Player {
   public readonly baseCooldownMult: number;
   public readonly baseDamageReduction: number;
   public readonly goldMultiplier: number;
+  public readonly baseHpRegenPerSec: number;
 
   // Live combat & progression stats
   public maxHp: number;
   public hp: number;
+  public hpRegenPerSec: number;
+  public healingReceivedMult = 1;
+  public readonly maxFlaskCharges = 2;
+  public flaskCharges = 2;
+  public flaskKillProgress = 0;
+  public readonly flaskKillsPerCharge = 55;
   public damageMultiplier = 1;
   public cooldownMultiplier: number;
   public moveSpeed: number;
@@ -127,6 +140,7 @@ export class Player {
   private frenzyTimerMs = 0;
   private frenzyBonusPerStack = 0.12;
   private vampireInertiaTimerMs = 0;
+  private regenAccum = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -165,6 +179,8 @@ export class Player {
       this.heroClass.baseStats.critChance + (styleBonuses?.critChanceBonus ?? 0);
     this.baseCooldownMult = styleBonuses?.cooldownMult ?? 1;
     this.goldMultiplier = metaBonuses.goldMult;
+    this.baseHpRegenPerSec = metaBonuses.baseHpRegenPerSec;
+    this.hpRegenPerSec = this.baseHpRegenPerSec;
 
     // Class passive armor (Knight Cursed Armor upgrades at Mastery Lv.3)
     const rawDr = this.heroClass.baseStats.damageReduction ?? 0;
@@ -269,10 +285,39 @@ export class Player {
     return this.hp <= 0;
   }
 
-  public heal(amount: number): number {
+  public heal(amount: number, applyMult = true): number {
+    if (amount <= 0 || this.isDead) return 0;
+    const effective = applyMult ? amount * this.healingReceivedMult : amount;
     const before = this.hp;
-    this.hp = Math.min(this.maxHp, this.hp + amount);
+    this.hp = Math.min(this.maxHp, this.hp + effective);
     return Math.round(this.hp - before);
+  }
+
+  public useFlask(): number {
+    if (this.isDead || this.flaskCharges <= 0 || this.hp >= this.maxHp) return 0;
+    this.flaskCharges--;
+    const healed = this.heal(Math.max(30, Math.round(this.maxHp * 0.35)), true);
+    this.hurtInvulnMs = Math.max(this.hurtInvulnMs, 320);
+    soundFX.play('heal', { pitchSemitones: 2, volume: 1.15 });
+    return healed;
+  }
+
+  public registerFlaskKill(): boolean {
+    if (this.flaskCharges >= this.maxFlaskCharges) return false;
+    this.flaskKillProgress++;
+    if (this.flaskKillProgress >= this.flaskKillsPerCharge) {
+      this.flaskKillProgress = 0;
+      this.flaskCharges = Math.min(this.maxFlaskCharges, this.flaskCharges + 1);
+      return true;
+    }
+    return false;
+  }
+
+  public refillFlaskCharge(): boolean {
+    if (this.flaskCharges >= this.maxFlaskCharges) return false;
+    this.flaskCharges++;
+    this.flaskKillProgress = 0;
+    return true;
   }
 
   public takeDamage(amount: number, fromX: number, fromY: number): number {
@@ -326,7 +371,8 @@ export class Player {
     boss: BossHudInfo | null,
     spells: ActiveSpellHudItem[],
     ultimate: UltimateHudSnapshot,
-    classStatus: ClassStatusHudBadge | null = null
+    classStatus: ClassStatusHudBadge | null = null,
+    shrine: ShrineHudInfo | null = null
   ): PlayerHudSnapshot {
     const ratio =
       this.dashCooldownRemainingMs <= 0
@@ -352,6 +398,11 @@ export class Player {
       spells,
       ultimate,
       classStatus,
+      flaskCharges: this.flaskCharges,
+      maxFlaskCharges: this.maxFlaskCharges,
+      flaskKillProgress: this.flaskKillProgress,
+      flaskKillsPerCharge: this.flaskKillsPerCharge,
+      shrine,
     };
   }
 
@@ -397,6 +448,15 @@ export class Player {
     }
     if (this.boneRelicBuffMs > 0) {
       this.boneRelicBuffMs = Math.max(0, this.boneRelicBuffMs - delta);
+    }
+
+    if (!this.isDead && this.hpRegenPerSec > 0 && this.hp < this.maxHp) {
+      this.regenAccum += this.hpRegenPerSec * dt;
+      if (this.regenAccum >= 1) {
+        const whole = Math.floor(this.regenAccum);
+        this.regenAccum -= whole;
+        this.hp = Math.min(this.maxHp, this.hp + whole);
+      }
     }
 
     if (this.hurtInvulnMs > 0) {

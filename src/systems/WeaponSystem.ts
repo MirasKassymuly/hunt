@@ -106,6 +106,7 @@ export class WeaponSystem {
       haste: 0,
       swiftness: 0,
       vitality: 0,
+      regeneration: 0,
       crit_eye: 0,
       magnet: 0,
       quick_dash: 0,
@@ -816,6 +817,10 @@ export class WeaponSystem {
 
     const thornsLvl = this.getClassUpgradeLevel('cls_knight_thorns');
     player.damageReduction = Math.min(0.55, player.baseDamageReduction + thornsLvl * 0.08);
+
+    const regenLvl = this.passiveLevels.regeneration;
+    player.hpRegenPerSec = player.baseHpRegenPerSec + regenLvl * 1.2;
+    player.healingReceivedMult = 1 + regenLvl * 0.15;
 
     if (justUpgraded === 'vitality') {
       player.maxHp += 25;

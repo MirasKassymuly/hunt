@@ -1,5 +1,6 @@
 export type MetaUpgradeId =
   | 'meta_vitality'
+  | 'meta_regen'
   | 'meta_might'
   | 'meta_swiftness'
   | 'meta_greed'
@@ -18,6 +19,7 @@ export interface MetaUpgradeDefinition {
 
 export const META_UPGRADE_IDS: MetaUpgradeId[] = [
   'meta_vitality',
+  'meta_regen',
   'meta_might',
   'meta_swiftness',
   'meta_greed',
@@ -34,6 +36,14 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDefinition> = {
     iconKey: 'icon_vitality',
     maxRank: 5,
     costs: [45, 100, 180, 290, 440],
+  },
+  meta_regen: {
+    id: 'meta_regen',
+    name: 'Дар жизни',
+    description: '+0.5 HP/с базовой регенерации в забеге',
+    iconKey: 'icon_regen',
+    maxRank: 5,
+    costs: [50, 110, 195, 310, 460],
   },
   meta_might: {
     id: 'meta_might',

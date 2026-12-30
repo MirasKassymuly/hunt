@@ -17,6 +17,7 @@ export type PassiveId =
   | 'haste'
   | 'swiftness'
   | 'vitality'
+  | 'regeneration'
   | 'crit_eye'
   | 'magnet'
   | 'quick_dash';
@@ -46,6 +47,7 @@ export const PASSIVE_IDS: PassiveId[] = [
   'haste',
   'swiftness',
   'vitality',
+  'regeneration',
   'crit_eye',
   'magnet',
   'quick_dash',
@@ -213,6 +215,16 @@ const BASE_UPGRADES: Record<SpellId | PassiveId | 'fallback_boon', UpgradeDefini
     accentColor: 0xe63946,
     maxLevel: 5,
     getDescription: () => '+25 к макс. HP и мгновенное лечение +35 HP',
+  },
+
+  regeneration: {
+    id: 'regeneration',
+    kind: 'passive',
+    name: 'Регенерация',
+    iconKey: 'icon_regen',
+    accentColor: 0x52e59a,
+    maxLevel: 5,
+    getDescription: () => '+1.2 HP/с восстановления и +15% ко всему лечению',
   },
 
   crit_eye: {

@@ -45,6 +45,8 @@ export class HudScene extends Phaser.Scene {
   private killsText!: Phaser.GameObjects.Text;
   private goldText!: Phaser.GameObjects.Text;
   private muteText!: Phaser.GameObjects.Text;
+  private flaskText!: Phaser.GameObjects.Text;
+  private flaskBarFill!: Phaser.GameObjects.Rectangle;
 
   private bossContainer!: Phaser.GameObjects.Container;
   private bossBg!: Phaser.GameObjects.Rectangle;
@@ -58,6 +60,7 @@ export class HudScene extends Phaser.Scene {
   private bossOffscreenMarker!: Phaser.GameObjects.Container;
   private bossMarkerBg!: Phaser.GameObjects.Arc;
   private bossMarkerArrow!: Phaser.GameObjects.Triangle;
+  private shrineOffscreenMarker!: Phaser.GameObjects.Container;
   private lowHpBorder!: Phaser.GameObjects.Rectangle;
 
   private bannerText!: Phaser.GameObjects.Text;
@@ -106,6 +109,14 @@ export class HudScene extends Phaser.Scene {
       .setStrokeStyle(2, 0xff3355, 1);
     this.bossMarkerArrow = this.add.triangle(4, 0, -6, -6, -6, 6, 7, 0, 0xff3355);
     this.bossOffscreenMarker.add([this.bossMarkerBg, this.bossMarkerArrow]);
+
+    // Off-screen emerald healing shrine directional pointer
+    this.shrineOffscreenMarker = this.add.container(480, 270).setDepth(19).setVisible(false);
+    const shrineMarkerBg = this.add
+      .circle(0, 0, 13, 0x0c241b, 0.92)
+      .setStrokeStyle(2, 0x52e59a, 1);
+    const shrineMarkerArrow = this.add.triangle(4, 0, -5, -5, -5, 5, 6, 0, 0x52e59a);
+    this.shrineOffscreenMarker.add([shrineMarkerBg, shrineMarkerArrow]);
 
     // Full-width XP bar at top edge (Obsidian trough + tarnished gold hairline)
     this.add.rectangle(480, 6, 960, 12, PALETTE.uiObsidianDeep, 0.94).setDepth(15);
@@ -401,6 +412,39 @@ export class HudScene extends Phaser.Scene {
       this.gameScene.events.emit(HUD_TOGGLE_MUTE_EVENT);
     });
 
+    // Healing Flask plaque right below top-right Kills/Gold panel (Obsidian Reliquary)
+    const flaskX = 960 - padX - 88;
+    const flaskY = topY + 86;
+    this.add
+      .rectangle(flaskX, flaskY, 176, 30, PALETTE.uiPanelBg, 0.88)
+      .setStrokeStyle(1, PALETTE.uiGoldMid, 0.92)
+      .setDepth(10);
+    drawReliquaryFrame(hudOrnaments, flaskX, flaskY, 176, 30, {
+      cornerSize: 6,
+      innerRule: false,
+    });
+
+    this.flaskText = this.add
+      .text(960 - padX - 166, flaskY - 11, '[F] ФЛЯГА: 2/2', {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#52e59a',
+        stroke: '#090610',
+        strokeThickness: 2,
+      })
+      .setDepth(11);
+
+    this.add
+      .rectangle(flaskX, flaskY + 8, 156, 4, PALETTE.uiTrough)
+      .setStrokeStyle(1, PALETTE.uiGoldDark)
+      .setDepth(11);
+
+    this.flaskBarFill = this.add
+      .rectangle(flaskX - 77, flaskY + 8, 154, 3, 0x52e59a)
+      .setOrigin(0, 0.5)
+      .setDepth(12);
+
     // Dramatic boss spawn / phase change banner (separate channel above regular banner)
     this.bossBannerText = this.add
       .text(480, 114, '', {
@@ -536,7 +580,7 @@ export class HudScene extends Phaser.Scene {
 
     // Bottom control hints strip (Obsidian Reliquary)
     this.add
-      .rectangle(480, 522, 766, 22, PALETTE.uiPanelBg, 0.82)
+      .rectangle(480, 522, 816, 22, PALETTE.uiPanelBg, 0.82)
       .setStrokeStyle(1, PALETTE.uiGoldDark, 0.78)
       .setDepth(10);
 
@@ -544,7 +588,7 @@ export class HudScene extends Phaser.Scene {
       .text(
         480,
         522,
-        'WASD: бег | ЛКМ: атака | E/ПКМ: УЛЬТА | Q/Tab: авто-прицел | Space: рывок | Esc: пауза | M: звук',
+        'WASD: бег | ЛКМ: атака | E/ПКМ: УЛЬТА | F: фляга | Q/Tab: прицел | Space: рывок | Esc: пауза | M: звук',
         {
           fontFamily: 'monospace',
           fontSize: '11px',
@@ -721,6 +765,40 @@ export class HudScene extends Phaser.Scene {
     // Sound
     this.muteText.setText(snap.muted ? '[M] ЗВУК: ВЫКЛ' : '[M] ЗВУК: ВКЛ');
     this.muteText.setColor(snap.muted ? PALETTE.uiParchmentDimHex : PALETTE.uiParchmentMutedHex);
+
+    // Healing Flask widget
+    this.flaskText
+      .setText(`[F] ФЛЯГА: ${snap.flaskCharges}/${snap.maxFlaskCharges}`)
+      .setColor(snap.flaskCharges > 0 ? '#52e59a' : '#8a7d9e');
+    if (snap.flaskCharges >= snap.maxFlaskCharges) {
+      this.flaskBarFill.setScale(1, 1).setFillStyle(0x9ef58e);
+    } else {
+      const flaskRatio = Phaser.Math.Clamp(
+        snap.flaskKillProgress / Math.max(1, snap.flaskKillsPerCharge),
+        0,
+        1
+      );
+      this.flaskBarFill.setScale(flaskRatio, 1).setFillStyle(0x52e59a);
+    }
+
+    // Off-screen emerald Healing Shrine pointer
+    if (snap.shrine && !snap.shrine.onScreen) {
+      const a = snap.shrine.angleFromPlayer;
+      const rx = 430;
+      const ry = 225;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      const scale = Math.min(
+        Math.abs(cos) > 0.001 ? rx / Math.abs(cos) : 9999,
+        Math.abs(sin) > 0.001 ? ry / Math.abs(sin) : 9999
+      );
+      this.shrineOffscreenMarker
+        .setVisible(true)
+        .setPosition(480 + cos * scale, 270 + sin * scale)
+        .setRotation(a);
+    } else {
+      this.shrineOffscreenMarker.setVisible(false);
+    }
 
     // Boss HUD 2.0 & off-screen directional pointer
     if (snap.boss) {

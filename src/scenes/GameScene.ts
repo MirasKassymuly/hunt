@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { PALETTE } from '../config/Palette';
-import type { EnemyId } from '../config/Enemies';
+import { ENEMY_REGISTRY, type EnemyId } from '../config/Enemies';
 import { UPGRADE_REGISTRY, type UpgradeId } from '../config/Upgrades';
 import { metaProgression } from '../state/MetaProgression';
 import { soundFX } from '../assets/SoundFX';
@@ -10,6 +10,7 @@ import { CameraJuice } from '../systems/CameraJuice';
 import { DamageNumbers } from '../systems/DamageNumbers';
 import { EnemyPool, type PooledEnemy } from '../systems/EnemyPool';
 import { HazardZoneSystem } from '../systems/HazardZoneSystem';
+import { HealingShrineSystem } from '../systems/HealingShrineSystem';
 import { MinionSystem } from '../systems/MinionSystem';
 import { PickupSystem } from '../systems/PickupSystem';
 import { ProjectilePool, type PooledProjectile } from '../systems/ProjectilePool';
@@ -31,7 +32,7 @@ const ARENA_HEIGHT = 2400;
 const ARENA_MARGIN = 32;
 const BOLT_LIFETIME_MS = 1050;
 const AUTO_AIM_RANGE = 520;
-const MAX_ACTIVE_ENEMIES = 120;
+const MAX_ACTIVE_ENEMIES = 150;
 
 export class GameScene extends Phaser.Scene {
   private player!: Player;
@@ -48,6 +49,8 @@ export class GameScene extends Phaser.Scene {
   private minionSystem!: MinionSystem;
   private hazardZones!: HazardZoneSystem;
   private bossHazards!: BossHazardSystem;
+  private healingShrines!: HealingShrineSystem;
+  private readonly pillarPositions: Array<{ x: number; y: number }> = [];
 
   private sparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private dashDustEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -152,6 +155,7 @@ export class GameScene extends Phaser.Scene {
     border.lineBetween(bx1, by1, bx1, by1 - cornerLen);
 
     // Pillars & flickering torches
+    this.pillarPositions.length = 0;
     this.pillars = this.physics.add.staticGroup();
     this.buildArenaLayout();
 
@@ -173,7 +177,7 @@ export class GameScene extends Phaser.Scene {
     this.boltPool = new ProjectilePool(this, 'arcane_bolt', 160, worldBounds);
     this.enemySpitPool = new ProjectilePool(this, 'llama_spit', 80, worldBounds);
     this.bossProjPool = new ProjectilePool(this, 'boss_bone_shard', 96, worldBounds);
-    this.enemyPool = new EnemyPool(this, 160);
+    this.enemyPool = new EnemyPool(this, 180);
     this.pickupSystem = new PickupSystem(this, 260);
     this.damageNumbers = new DamageNumbers(this, 64);
     this.waveDirector = new WaveDirector(worldBounds);
@@ -187,6 +191,7 @@ export class GameScene extends Phaser.Scene {
     this.minionSystem = new MinionSystem(this, 18);
     this.hazardZones = new HazardZoneSystem(this, 34);
     this.bossHazards = new BossHazardSystem(this, 28);
+    this.healingShrines = new HealingShrineSystem(this, worldBounds, this.pillarPositions);
 
     // Necromancer enters the crypt with 1 loyal skeleton bodyguard right away
     if (selectedClass === 'necromancer') {
@@ -514,6 +519,7 @@ export class GameScene extends Phaser.Scene {
       if (!this.isSimulationFrozen()) this.player.toggleAimMode();
     });
     this.input.keyboard?.on('keydown-E', () => this.tryActivateUltimate());
+    this.input.keyboard?.on('keydown-F', () => this.tryUseFlask());
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (pointer.rightButtonDown()) {
         this.tryActivateUltimate();
@@ -567,6 +573,7 @@ export class GameScene extends Phaser.Scene {
       this.minionSystem.destroy();
       this.hazardZones.destroy();
       this.bossHazards.destroy();
+      this.healingShrines.destroy();
       this.player.destroy();
     });
   }
@@ -722,6 +729,58 @@ export class GameScene extends Phaser.Scene {
         });
       }
     );
+
+    // Healing Shrines (periodic arena sustain shrines)
+    this.healingShrines.update(clampedDelta, this.player, {
+      onShrineSpawn: () => {
+        this.events.emit(HUD_BANNER_EVENT, 'КУПЕЛЬ ИСЦЕЛЕНИЯ ПОЯВИЛАСЬ!', '#52e59a');
+        soundFX.play('heal', { pitchSemitones: -2, volume: 0.7 });
+      },
+      onShrineActivate: (sx, sy, healAmount, shockwaveRadius) => {
+        const healed = this.player.heal(healAmount, true);
+        if (healed > 0) {
+          this.damageNumbers.spawn(
+            this.player.sprite.x,
+            this.player.sprite.y - 22,
+            `+${healed}`,
+            'heal'
+          );
+        }
+        this.hitBloodEmitter.setParticleTint(0x52e59a);
+        this.hitBloodEmitter.explode(22, sx, sy);
+
+        const ring = this.add
+          .circle(sx, sy, shockwaveRadius, 0x52e59a, 0.16)
+          .setStrokeStyle(4, 0xf2d079, 0.92)
+          .setScale(0.15)
+          .setDepth(13);
+        this.tweens.add({
+          targets: ring,
+          scale: 1,
+          alpha: 0,
+          duration: 320,
+          ease: 'Quad.easeOut',
+          onComplete: () => {
+            if (ring.scene) ring.destroy();
+          },
+        });
+
+        soundFX.play('heal', { pitchSemitones: 4, volume: 1.2 });
+        soundFX.play('nova', { pitchSemitones: 5, volume: 0.5 });
+        this.cameraJuice.addTrauma(0.22);
+        this.events.emit(HUD_BANNER_EVENT, 'КУПЕЛЬ ИСЦЕЛЕНИЯ!', '#52e59a');
+
+        const targets = this.enemyPool.getEnemiesInRadius(sx, sy, shockwaveRadius);
+        const snapshot = targets.slice();
+        const waveDmg = Math.round(this.player.baseDamage * 0.8);
+        for (let i = 0; i < snapshot.length; i++) {
+          const target = snapshot[i];
+          if (!target.active) continue;
+          const angle = Math.atan2(target.y - sy, target.x - sx);
+          this.applyCombatDamage(target, waveDmg, angle, 340, false, false, false);
+        }
+      },
+    });
 
     // Boss #2 Relic: Bell Resonance periodic bronze shockwave every 6.5s
     if (this.player.hasBellRelic) {
@@ -904,6 +963,34 @@ export class GameScene extends Phaser.Scene {
 
     this.damageNumbers.update(clampedDelta);
     this.pushHudSnapshot();
+  }
+
+  private tryUseFlask(): void {
+    if (this.isSimulationFrozen()) return;
+    const healed = this.player.useFlask();
+    if (healed <= 0) return;
+
+    const px = this.player.sprite.x;
+    const py = this.player.sprite.y;
+    this.hitBloodEmitter.setParticleTint(0x52e59a);
+    this.hitBloodEmitter.explode(16, px, py);
+    this.damageNumbers.spawn(px, py - 20, `+${healed}`, 'heal');
+
+    const ring = this.add
+      .circle(px, py, 34, 0x52e59a, 0.18)
+      .setStrokeStyle(2.5, 0xb8ffd9, 0.9)
+      .setScale(0.3)
+      .setDepth(13);
+    this.tweens.add({
+      targets: ring,
+      scale: 1.45,
+      alpha: 0,
+      duration: 280,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        if (ring.scene) ring.destroy();
+      },
+    });
   }
 
   private tryActivateUltimate(): void {
@@ -1340,6 +1427,15 @@ export class GameScene extends Phaser.Scene {
     this.hitBloodEmitter.setParticleTint(tintByEnemy[enemyId] ?? 0xffffff);
     this.hitBloodEmitter.explode(isBoss ? 28 : 10, x, y);
 
+    // Flask kill refill
+    if (isBoss) {
+      if (this.player.refillFlaskCharge()) {
+        this.events.emit(HUD_BANNER_EVENT, 'ФЛЯГА ВОСПОЛНЕНА! [F]', '#52e59a');
+      }
+    } else if (this.player.registerFlaskKill()) {
+      this.events.emit(HUD_BANNER_EVENT, 'ФЛЯГА ВОСПОЛНЕНА! [F]', '#52e59a');
+    }
+
     if (isBoss) {
       for (let i = 0; i < 4; i++) {
         this.pickupSystem.spawn(x, y, 'xp_large', Math.round(xpValue / 4));
@@ -1353,6 +1449,18 @@ export class GameScene extends Phaser.Scene {
       this.pickupSystem.spawn(x, y, xpValue >= 14 ? 'xp_large' : 'xp', xpValue);
       if (Math.random() <= goldChance) {
         this.pickupSystem.spawn(x, y, 'gold', goldValue);
+      }
+      const def = ENEMY_REGISTRY[enemyId as EnemyId];
+      const lowHp = this.player.hp / Math.max(1, this.player.maxHp) < 0.45;
+      const elapsedMin = this.waveDirector.elapsedSeconds / 60;
+      if (def?.isElite) {
+        if (Math.random() < (lowHp ? 0.42 : 0.28)) {
+          this.pickupSystem.spawn(x, y, 'heal_orb', Math.round(24 + elapsedMin * 2));
+        }
+      } else if (goldChance > 0) {
+        if (Math.random() < (lowHp ? 0.06 : 0.025)) {
+          this.pickupSystem.spawn(x, y, 'heal_orb', Math.round(12 + elapsedMin * 1.5));
+        }
       }
     }
   }
@@ -1706,7 +1814,12 @@ export class GameScene extends Phaser.Scene {
       ),
       this.weaponSystem.getHudSpells(),
       this.ultimateSystem.getHudSnapshot(this.player),
-      this.buildClassStatusBadge()
+      this.buildClassStatusBadge(),
+      this.healingShrines.getActiveShrineInfo(
+        this.cameras.main.worldView,
+        this.player.sprite.x,
+        this.player.sprite.y
+      )
     );
     this.events.emit(HUD_UPDATE_EVENT, snap);
   }
@@ -1733,6 +1846,7 @@ export class GameScene extends Phaser.Scene {
     for (const [ox, oy] of offsets) {
       const px = cx + ox;
       const py = cy + oy;
+      this.pillarPositions.push({ x: px, y: py });
 
       this.add.image(px, py + 26, 'shadow_large').setDepth(4);
 

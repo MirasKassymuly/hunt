@@ -22,9 +22,10 @@ export interface SpawnInstruction {
  */
 export class WaveDirector {
   private elapsedSec = 0;
-  private spawnTimerMs = 600;
+  private spawnTimerMs = 450;
   private nextBossTimeSec = INITIAL_BOSS_SCHEDULE_SEC[0];
   private bossCountSpawned = 0;
+  private openingWaveTriggered = false;
   private beat90Triggered = false;
   private beat180Triggered = false;
 
@@ -83,6 +84,16 @@ export class WaveDirector {
     const elapsedMin = this.elapsedSec / 60;
     const hpMultiplier = 1 + elapsedMin * 0.36 + Math.pow(elapsedMin, 1.38) * 0.07;
     const damageMultiplier = 1 + elapsedMin * 0.14;
+
+    // Opening ring at 0.15s so the arena is immediately alive
+    if (!this.openingWaveTriggered && this.elapsedSec >= 0.15) {
+      this.openingWaveTriggered = true;
+      for (let i = 0; i < 5; i++) {
+        if (activeEnemyCount + this.outBuffer.length >= maxActiveEnemies) break;
+        const pos = this.pickOffscreenPoint(camView, 44);
+        this.pushInstruction('slime', pos.x, pos.y, hpMultiplier, damageMultiplier);
+      }
+    }
 
     // Boss schedule check: deferred while an existing boss is alive
     // First 3 bosses: 70s (skeleton_hand), 160s (bell_warden), 270s (crimson_stag)
@@ -146,13 +157,13 @@ export class WaveDirector {
 
     const remainingCapacity = maxActiveEnemies - (activeEnemyCount + this.outBuffer.length);
     if (this.spawnTimerMs <= 0 && remainingCapacity > 0) {
-      // Smooth hyperbolic cadence: 1.15s -> 0.52s; eased by x1.45 during boss fights
-      const baseIntervalMs = Math.max(520, Math.round(1150 / (1 + elapsedMin * 0.16)));
-      this.spawnTimerMs = hasActiveBoss ? Math.round(baseIntervalMs * 1.45) : baseIntervalMs;
+      // Smooth hyperbolic cadence: 0.92s -> 0.43s; eased by x1.28 during boss fights
+      const baseIntervalMs = Math.max(430, Math.round(920 / (1 + elapsedMin * 0.19)));
+      this.spawnTimerMs = hasActiveBoss ? Math.round(baseIntervalMs * 1.28) : baseIntervalMs;
 
-      // Pack size grows smoothly: 1..2 early -> up to 7 late (capped at 3 during boss fights)
-      const basePack = 1 + Math.floor(elapsedMin * 0.55);
-      const maxPackCap = hasActiveBoss ? 3 : 7;
+      // Pack size grows smoothly: 2..3 early -> up to 9 late (capped at 4 during boss fights)
+      const basePack = 2 + Math.floor(elapsedMin * 0.68);
+      const maxPackCap = hasActiveBoss ? 4 : 9;
       const packSize = Math.min(
         maxPackCap,
         Phaser.Math.Between(basePack, basePack + 1),
@@ -161,7 +172,7 @@ export class WaveDirector {
 
       for (let i = 0; i < packSize; i++) {
         const enemyId = this.pickWeightedEnemy(getCountById);
-        const pos = this.pickOffscreenPoint(camView, 64);
+        const pos = this.pickOffscreenPoint(camView, 44);
         this.pushInstruction(enemyId, pos.x, pos.y, hpMultiplier, damageMultiplier);
       }
     }

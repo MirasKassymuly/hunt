@@ -32,7 +32,7 @@ function formatTime(sec: number): string {
 /**
  * Class System 2.0 Hub:
  * - Tab 1 [ГЕРОИ]: 6-class roster grid + inspector (Mastery Lv.1-5, Passive, Ultimate, 2 Weapon Styles, Unlock/Buy)
- * - Tab 2 [АЛТАРЬ]: 7 permanent gold upgrades
+ * - Tab 2 [АЛТАРЬ]: 8 permanent gold upgrades
  */
 export class MenuScene extends Phaser.Scene {
   private activeTab: HubTab = 'heroes';
@@ -594,25 +594,25 @@ export class MenuScene extends Phaser.Scene {
 
     META_UPGRADE_IDS.forEach((id, idx) => {
       const def = META_UPGRADES[id];
-      const ry = 158 + idx * 44;
+      const ry = 151 + idx * 40;
 
       const rowBg = this.add
-        .rectangle(480, ry, 686, 38, PALETTE.uiPanelCard, 0.95)
+        .rectangle(480, ry, 686, 36, PALETTE.uiPanelCard, 0.95)
         .setStrokeStyle(1, PALETTE.uiGoldDark, 0.72);
 
       const iconFrame = this.add
-        .rectangle(162, ry, 28, 28, PALETTE.uiObsidianDeep, 0.95)
+        .rectangle(162, ry, 26, 26, PALETTE.uiObsidianDeep, 0.95)
         .setStrokeStyle(1, PALETTE.uiGoldDark);
-      const icon = this.add.image(162, ry, def.iconKey).setScale(0.72);
+      const icon = this.add.image(162, ry, def.iconKey).setScale(0.68);
 
       const name = this.add.text(190, ry - 12, def.name, {
         fontFamily: 'monospace',
-        fontSize: '13px',
+        fontSize: '12px',
         fontStyle: 'bold',
         color: PALETTE.uiParchmentHex,
       });
 
-      const desc = this.add.text(190, ry + 3, def.description, {
+      const desc = this.add.text(190, ry + 2, def.description, {
         fontFamily: 'monospace',
         fontSize: '10px',
         color: PALETTE.uiParchmentMutedHex,
@@ -621,13 +621,13 @@ export class MenuScene extends Phaser.Scene {
       const pips: Phaser.GameObjects.Rectangle[] = [];
       for (let p = 0; p < def.maxRank; p++) {
         const pip = this.add
-          .rectangle(578 + p * 18, ry, 12, 12, PALETTE.uiTrough)
+          .rectangle(578 + p * 18, ry, 11, 11, PALETTE.uiTrough)
           .setStrokeStyle(1, PALETTE.uiGoldMid);
         pips.push(pip);
       }
 
       const btnBg = this.add
-        .rectangle(748, ry, 118, 28, PALETTE.uiPanelSelected)
+        .rectangle(748, ry, 118, 26, PALETTE.uiPanelSelected)
         .setStrokeStyle(1, PALETTE.uiGoldMid)
         .setInteractive({ useHandCursor: true });
 

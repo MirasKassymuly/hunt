@@ -2365,4 +2365,37 @@ function generateStage3SpellsAndIcons(scene: Phaser.Scene): void {
     { p: '#b185ff', w: '#f3e8ff' },
     3
   );
+
+  // Regeneration emerald-gold heart-leaf emblem (16x16 -> 32x32)
+  drawPixelGrid(
+    scene,
+    'icon_regen',
+    [
+      '................',
+      '..oooo....oooo..',
+      '.ogGGgo..ogGGgo.',
+      'ogGdEGgoogGEdGgo',
+      'ogdEEwGggGwEEdgo',
+      'ogdEwwwEEwwwEdgo',
+      'ogdEwwEwwEwwEdgo',
+      'ogGdEEwwwwEEdGgo',
+      '.ogdEEEwwEEEdgo.',
+      '.ogGdEEEEEEddgo.',
+      '..ogGdEEEEddgo..',
+      '...ogGdEEddgo...',
+      '....ogGddGgo....',
+      '.....ogGGgo.....',
+      '......oooo......',
+      '................',
+    ],
+    {
+      o: '#120b18',
+      g: '#d8a84e',
+      G: '#f2d079',
+      d: '#145c3b',
+      E: '#52e59a',
+      w: '#b8ffd9',
+    },
+    2
+  );
 }
