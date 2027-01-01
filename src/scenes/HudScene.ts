@@ -748,7 +748,33 @@ export class HudScene extends Phaser.Scene {
     this.touchFlaskCircle.on('pointerup', () => this.touchFlaskCircle.setScale(1));
     this.touchFlaskCircle.on('pointerout', () => this.touchFlaskCircle.setScale(1));
 
-    // 3. Top-Center Touch Pause Button beside timer plaque
+    // 3. Top-Center Touch Fullscreen & Pause Buttons flanking timer plaque
+    const touchFullscreenBtn = this.add
+      .rectangle(404, topY + 18, 32, 30, PALETTE.uiPanelBg, 0.9)
+      .setStrokeStyle(1.5, PALETTE.uiGoldBrass, 0.95)
+      .setInteractive({ useHandCursor: true });
+    const touchFullscreenText = this.add
+      .text(404, topY + 18, '⛶', {
+        fontFamily: 'monospace',
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: PALETTE.uiParchmentHex,
+        stroke: '#090610',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+    touchFullscreenBtn.on('pointerdown', () => {
+      try {
+        if (this.scale.isFullscreen) {
+          this.scale.stopFullscreen();
+        } else {
+          this.scale.startFullscreen();
+        }
+      } catch {
+        // Ignore on iOS Safari / embedded WebViews that disallow Fullscreen API
+      }
+    });
+
     const touchPauseBtn = this.add
       .rectangle(556, topY + 18, 32, 30, PALETTE.uiPanelBg, 0.9)
       .setStrokeStyle(1.5, PALETTE.uiGoldBrass, 0.95)
@@ -776,6 +802,8 @@ export class HudScene extends Phaser.Scene {
       this.touchDashText,
       this.touchFlaskCircle,
       this.touchFlaskText,
+      touchFullscreenBtn,
+      touchFullscreenText,
       touchPauseBtn,
       touchPauseText,
     ]);

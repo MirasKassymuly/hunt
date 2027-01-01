@@ -18,6 +18,7 @@ const config: Phaser.Types.Core.GameConfig = {
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
+    expandParent: true,
   },
   input: {
     activePointers: 4,
@@ -32,4 +33,21 @@ const config: Phaser.Types.Core.GameConfig = {
   scene: [BootScene, MenuScene, GameScene, HudScene, LevelUpScene, GameOverScene],
 };
 
-new Phaser.Game(config);
+const game = new Phaser.Game(config);
+
+const refreshScale = (): void => {
+  const container = document.getElementById('game-container');
+  if (container && window.visualViewport) {
+    container.style.width = `${Math.round(window.visualViewport.width)}px`;
+    container.style.height = `${Math.round(window.visualViewport.height)}px`;
+  }
+  game.scale.refresh();
+};
+
+window.addEventListener('resize', refreshScale);
+window.addEventListener('orientationchange', () => {
+  refreshScale();
+  window.setTimeout(refreshScale, 200);
+  window.setTimeout(refreshScale, 500);
+});
+window.visualViewport?.addEventListener('resize', refreshScale);
