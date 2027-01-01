@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ENEMY_REGISTRY, type EnemyDefinition, type EnemyId } from '../config/Enemies';
 import { soundFX } from '../assets/SoundFX';
+import type { DungeonMap } from './DungeonGenerator';
 
 export type EnemyBehaviorPhase =
   | 'chase'
@@ -17,6 +18,8 @@ export interface BossHudInfo {
   name: string;
   hp: number;
   maxHp: number;
+  x: number;
+  y: number;
   onScreen: boolean;
   angleFromPlayer: number;
   phase: number;
@@ -151,6 +154,7 @@ export class EnemyPool {
   private lastPlayerY = 0;
   private hasPlayerPos = false;
   private difficultySpeedMult = 1;
+  private dungeon: DungeonMap | null = null;
 
   constructor(scene: Phaser.Scene, poolSize = 160) {
     this.scene = scene;
@@ -215,6 +219,10 @@ export class EnemyPool {
 
   public setDifficultySpeedMult(mult: number): void {
     this.difficultySpeedMult = Math.max(0.5, mult);
+  }
+
+  public setDungeon(dungeon: DungeonMap | null): void {
+    this.dungeon = dungeon;
   }
 
   public getCountById(id: EnemyId): number {
@@ -541,6 +549,8 @@ export class EnemyPool {
           name: e.def.name,
           hp: Math.max(0, Math.ceil(e.hp)),
           maxHp: e.maxHp,
+          x: e.x,
+          y: e.y,
           onScreen: camView.contains(e.x, e.y),
           angleFromPlayer: Math.atan2(e.y - playerY, e.x - playerX),
           phase: e.bossPhase,
@@ -1273,8 +1283,9 @@ export class EnemyPool {
           tx = px + Math.cos(flankAngle) * 86;
           ty = py + Math.sin(flankAngle) * 86;
         }
-        e.targetX = this.clampWorldX(tx);
-        e.targetY = this.clampWorldY(ty);
+        const emerged = this.snapWalkable(tx, ty);
+        e.targetX = emerged.x;
+        e.targetY = emerged.y;
       }
       return;
     }
@@ -1445,8 +1456,12 @@ export class EnemyPool {
 
       for (let k = 0; k < 3; k++) {
         const a = e.facingAngle + k * stepAngle;
-        const sx = this.clampWorldX(e.phaseOriginX + Math.cos(a) * CULT_SUMMON_OFFSET);
-        const sy = this.clampWorldY(e.phaseOriginY + Math.sin(a) * CULT_SUMMON_OFFSET);
+        const pt = this.snapWalkable(
+          e.phaseOriginX + Math.cos(a) * CULT_SUMMON_OFFSET,
+          e.phaseOriginY + Math.sin(a) * CULT_SUMMON_OFFSET
+        );
+        const sx = pt.x;
+        const sy = pt.y;
 
         this.telegraphGfx.lineStyle(1, 0xff4d6d, 0.3);
         this.telegraphGfx.lineBetween(e.x, e.y, sx, sy);
@@ -1459,9 +1474,11 @@ export class EnemyPool {
       if (e.phaseTimerMs <= 0) {
         for (let k = 0; k < 3; k++) {
           const a = e.facingAngle + k * stepAngle;
-          const sx = this.clampWorldX(e.phaseOriginX + Math.cos(a) * CULT_SUMMON_OFFSET);
-          const sy = this.clampWorldY(e.phaseOriginY + Math.sin(a) * CULT_SUMMON_OFFSET);
-          callbacks.onCultSummon?.(sx, sy);
+          const pt = this.snapWalkable(
+            e.phaseOriginX + Math.cos(a) * CULT_SUMMON_OFFSET,
+            e.phaseOriginY + Math.sin(a) * CULT_SUMMON_OFFSET
+          );
+          callbacks.onCultSummon?.(pt.x, pt.y);
         }
         e.behaviorPhase = 'chase';
         e.cycleCount++;
@@ -1826,8 +1843,12 @@ export class EnemyPool {
 
       for (let k = 0; k < 3; k++) {
         const a = e.bossAimAngle + k * step;
-        const sx = this.clampWorldX(e.bossAnchorX + Math.cos(a) * ringDist);
-        const sy = this.clampWorldY(e.bossAnchorY + Math.sin(a) * ringDist);
+        const pt = this.snapWalkable(
+          e.bossAnchorX + Math.cos(a) * ringDist,
+          e.bossAnchorY + Math.sin(a) * ringDist
+        );
+        const sx = pt.x;
+        const sy = pt.y;
 
         this.telegraphGfx.lineStyle(1.5, 0xff4d6d, 0.35 + progress * 0.3);
         this.telegraphGfx.lineBetween(e.x, e.y, sx, sy);
@@ -1840,10 +1861,12 @@ export class EnemyPool {
       if (e.phaseTimerMs <= 0) {
         for (let k = 0; k < 3; k++) {
           const a = e.bossAimAngle + k * step;
-          const sx = this.clampWorldX(e.bossAnchorX + Math.cos(a) * ringDist);
-          const sy = this.clampWorldY(e.bossAnchorY + Math.sin(a) * ringDist);
+          const pt = this.snapWalkable(
+            e.bossAnchorX + Math.cos(a) * ringDist,
+            e.bossAnchorY + Math.sin(a) * ringDist
+          );
           const summonId: EnemyId = k < 2 ? 'rabbit' : 'slime';
-          callbacks.onBossSummon?.(summonId, sx, sy);
+          callbacks.onBossSummon?.(summonId, pt.x, pt.y);
         }
 
         const shardDmg = this.scaleBossDamage(e, 14);
@@ -2158,16 +2181,16 @@ export class EnemyPool {
         // Phase 2: summon 2× rabbit
         if (phase2) {
           const perp = e.bossAimAngle + Math.PI * 0.5;
-          callbacks.onBossSummon?.(
-            'rabbit',
-            this.clampWorldX(e.x + Math.cos(perp) * 68),
-            this.clampWorldY(e.y + Math.sin(perp) * 68)
+          const pt1 = this.snapWalkable(
+            e.x + Math.cos(perp) * 68,
+            e.y + Math.sin(perp) * 68
           );
-          callbacks.onBossSummon?.(
-            'rabbit',
-            this.clampWorldX(e.x - Math.cos(perp) * 68),
-            this.clampWorldY(e.y - Math.sin(perp) * 68)
+          const pt2 = this.snapWalkable(
+            e.x - Math.cos(perp) * 68,
+            e.y - Math.sin(perp) * 68
           );
+          callbacks.onBossSummon?.('rabbit', pt1.x, pt1.y);
+          callbacks.onBossSummon?.('rabbit', pt2.x, pt2.y);
           soundFX.play('summon');
         }
 
@@ -2530,6 +2553,15 @@ export class EnemyPool {
   private clampWorldY(y: number, margin = 48): number {
     const b = this.scene.physics.world.bounds;
     return Phaser.Math.Clamp(y, b.top + margin, b.bottom - margin);
+  }
+
+  private snapWalkable(x: number, y: number, margin = 20): { x: number; y: number } {
+    const cx = this.clampWorldX(x);
+    const cy = this.clampWorldY(y);
+    if (this.dungeon && !this.dungeon.isWalkableWorld(cx, cy, margin)) {
+      return this.dungeon.findNearestWalkable(cx, cy);
+    }
+    return { x: cx, y: cy };
   }
 
   private deactivate(enemy: PooledEnemy, trackCount = true): void {

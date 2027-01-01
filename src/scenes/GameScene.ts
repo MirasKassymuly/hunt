@@ -10,6 +10,12 @@ import { Player, type ClassStatusHudBadge } from '../entities/Player';
 import { BossHazardSystem } from '../systems/BossHazardSystem';
 import { CameraJuice } from '../systems/CameraJuice';
 import { DamageNumbers } from '../systems/DamageNumbers';
+import {
+  generateDungeon,
+  renderDungeonWalls,
+  type DungeonMap,
+} from '../systems/DungeonGenerator';
+import { DungeonTrapSystem } from '../systems/DungeonTrapSystem';
 import { EnemyPool, type PooledEnemy } from '../systems/EnemyPool';
 import { HazardZoneSystem } from '../systems/HazardZoneSystem';
 import { HealingShrineSystem } from '../systems/HealingShrineSystem';
@@ -22,6 +28,7 @@ import { WeaponSystem } from '../systems/WeaponSystem';
 import {
   HUD_BANNER_EVENT,
   HUD_BOSS_BANNER_EVENT,
+  HUD_MINIMAP_INIT_EVENT,
   HUD_RETURN_MENU_EVENT,
   HUD_TOGGLE_MUTE_EVENT,
   HUD_UPDATE_EVENT,
@@ -29,8 +36,6 @@ import {
 import type { LevelUpSceneData } from './LevelUpScene';
 import type { RunSummaryData } from './GameOverScene';
 
-const ARENA_WIDTH = 2400;
-const ARENA_HEIGHT = 2400;
 const ARENA_MARGIN = 32;
 const BOLT_LIFETIME_MS = 1050;
 const AUTO_AIM_RANGE = 520;
@@ -38,7 +43,10 @@ const MAX_ACTIVE_ENEMIES = 150;
 
 export class GameScene extends Phaser.Scene {
   private difficulty!: DifficultyConfig;
+  private dungeon!: DungeonMap;
   private player!: Player;
+  private walls!: Phaser.Physics.Arcade.StaticGroup;
+  private wallGfx!: Phaser.GameObjects.Graphics;
   private pillars!: Phaser.Physics.Arcade.StaticGroup;
   private boltPool!: ProjectilePool;
   private enemySpitPool!: ProjectilePool;
@@ -52,6 +60,7 @@ export class GameScene extends Phaser.Scene {
   private minionSystem!: MinionSystem;
   private hazardZones!: HazardZoneSystem;
   private bossHazards!: BossHazardSystem;
+  private dungeonTraps!: DungeonTrapSystem;
   private healingShrines!: HealingShrineSystem;
   private readonly pillarPositions: Array<{ x: number; y: number }> = [];
 
@@ -106,11 +115,16 @@ export class GameScene extends Phaser.Scene {
     this.input.mouse?.disableContextMenu();
     touchInput.resetAll();
 
+    // Generate a fresh procedural Gothic Catacomb Dungeon every run
+    this.dungeon = generateDungeon();
+    const worldW = this.dungeon.worldWidth;
+    const worldH = this.dungeon.worldHeight;
+
     const worldBounds = new Phaser.Geom.Rectangle(
       ARENA_MARGIN,
       ARENA_MARGIN,
-      ARENA_WIDTH - ARENA_MARGIN * 2,
-      ARENA_HEIGHT - ARENA_MARGIN * 2
+      worldW - ARENA_MARGIN * 2,
+      worldH - ARENA_MARGIN * 2
     );
     this.physics.world.setBounds(
       worldBounds.x,
@@ -121,7 +135,7 @@ export class GameScene extends Phaser.Scene {
 
     // Seamless dark crypt floor
     this.add
-      .tileSprite(0, 0, ARENA_WIDTH, ARENA_HEIGHT, 'crypt_floor')
+      .tileSprite(0, 0, worldW, worldH, 'crypt_floor')
       .setOrigin(0, 0)
       .setDepth(0);
 
@@ -160,6 +174,20 @@ export class GameScene extends Phaser.Scene {
     border.lineBetween(bx1 - cornerLen, by1, bx1, by1);
     border.lineBetween(bx1, by1, bx1, by1 - cornerLen);
 
+    // Procedural dungeon masonry walls & merged static wall colliders
+    this.wallGfx = renderDungeonWalls(this, this.dungeon);
+    this.walls = this.physics.add.staticGroup();
+    for (const rect of this.dungeon.wallColliders) {
+      const zone = this.add.zone(
+        rect.x + rect.width * 0.5,
+        rect.y + rect.height * 0.5,
+        rect.width,
+        rect.height
+      );
+      this.physics.add.existing(zone, true);
+      this.walls.add(zone);
+    }
+
     // Pillars & flickering torches
     this.pillarPositions.length = 0;
     this.pillars = this.physics.add.staticGroup();
@@ -174,8 +202,8 @@ export class GameScene extends Phaser.Scene {
 
     this.player = new Player(
       this,
-      ARENA_WIDTH / 2,
-      ARENA_HEIGHT / 2,
+      this.dungeon.spawnX,
+      this.dungeon.spawnY,
       selectedClass,
       selectedStyleId,
       metaBonuses,
@@ -187,9 +215,10 @@ export class GameScene extends Phaser.Scene {
     this.bossProjPool = new ProjectilePool(this, 'boss_bone_shard', 96, worldBounds);
     this.enemyPool = new EnemyPool(this, 180);
     this.enemyPool.setDifficultySpeedMult(this.difficulty.enemySpeedMult);
+    this.enemyPool.setDungeon(this.dungeon);
     this.pickupSystem = new PickupSystem(this, 260);
     this.damageNumbers = new DamageNumbers(this, 64);
-    this.waveDirector = new WaveDirector(worldBounds, this.difficulty);
+    this.waveDirector = new WaveDirector(worldBounds, this.difficulty, this.dungeon);
     this.weaponSystem = new WeaponSystem(
       this,
       worldBounds,
@@ -200,13 +229,19 @@ export class GameScene extends Phaser.Scene {
     this.minionSystem = new MinionSystem(this, 18);
     this.hazardZones = new HazardZoneSystem(this, 34);
     this.bossHazards = new BossHazardSystem(this, 28);
-    this.healingShrines = new HealingShrineSystem(this, worldBounds, this.pillarPositions);
+    this.dungeonTraps = new DungeonTrapSystem(this, this.dungeon.traps);
+    this.healingShrines = new HealingShrineSystem(
+      this,
+      worldBounds,
+      this.pillarPositions,
+      this.dungeon
+    );
 
     // Necromancer enters the crypt with 1 loyal skeleton bodyguard right away
     if (selectedClass === 'necromancer') {
       this.minionSystem.spawnMinion(
-        ARENA_WIDTH / 2 + 44,
-        ARENA_HEIGHT / 2,
+        this.dungeon.spawnX + 44,
+        this.dungeon.spawnY,
         this.weaponSystem.getNecroMaxMinions(this.player),
         24000,
         false
@@ -249,8 +284,8 @@ export class GameScene extends Phaser.Scene {
     // Subtle rising warm crypt embers
     this.add
       .particles(0, 0, 'pixel_dot', {
-        x: { min: ARENA_MARGIN, max: ARENA_WIDTH - ARENA_MARGIN },
-        y: { min: ARENA_MARGIN, max: ARENA_HEIGHT - ARENA_MARGIN },
+        x: { min: ARENA_MARGIN, max: worldW - ARENA_MARGIN },
+        y: { min: ARENA_MARGIN, max: worldH - ARENA_MARGIN },
         speedY: { min: -22, max: -8 },
         speedX: { min: -6, max: 6 },
         scale: { start: 0.75, end: 0 },
@@ -265,6 +300,8 @@ export class GameScene extends Phaser.Scene {
     soundFX.startAmbient();
 
     // Collisions & Overlaps
+    this.physics.add.collider(this.player.sprite, this.walls);
+    this.physics.add.collider(this.enemyPool.group, this.walls);
     this.physics.add.collider(this.player.sprite, this.pillars);
     this.physics.add.collider(
       this.enemyPool.group,
@@ -273,14 +310,13 @@ export class GameScene extends Phaser.Scene {
       (enemyObj) => !(enemyObj as PooledEnemy).bossDashThroughPillars
     );
 
-    this.physics.add.overlap(this.boltPool.group, this.pillars, (projObj) => {
+    const onBoltHitObstacle = (projObj: unknown) => {
       const bolt = projObj as PooledProjectile;
       if (!bolt.active) return;
       this.onBoltImpact(bolt.x, bolt.y);
       this.boltPool.release(bolt);
-    });
-
-    this.physics.add.overlap(this.weaponSystem.fireballPool.group, this.pillars, (projObj) => {
+    };
+    const onFireballHitObstacle = (projObj: unknown) => {
       const fb = projObj as PooledProjectile;
       if (!fb.active) return;
       this.weaponSystem.explodeFireball(
@@ -290,33 +326,29 @@ export class GameScene extends Phaser.Scene {
         this.hazardZones,
         this.player
       );
-    });
-
-    this.physics.add.overlap(this.weaponSystem.arrowPool.group, this.pillars, (projObj) => {
+    };
+    const onArrowHitObstacle = (projObj: unknown) => {
       const arrow = projObj as PooledProjectile;
       if (!arrow.active) return;
       this.hitBloodEmitter.setParticleTint(0xa6ff96);
       this.hitBloodEmitter.explode(5, arrow.x, arrow.y);
       this.weaponSystem.arrowPool.release(arrow);
-    });
-
-    this.physics.add.overlap(this.weaponSystem.daggerPool.group, this.pillars, (projObj) => {
+    };
+    const onDaggerHitObstacle = (projObj: unknown) => {
       const dagger = projObj as PooledProjectile;
       if (!dagger.active) return;
       this.hitBloodEmitter.setParticleTint(0xff2a4b);
       this.hitBloodEmitter.explode(5, dagger.x, dagger.y);
       this.weaponSystem.daggerPool.release(dagger);
-    });
-
-    this.physics.add.overlap(this.weaponSystem.bonePool.group, this.pillars, (projObj) => {
+    };
+    const onBoneHitObstacle = (projObj: unknown) => {
       const bone = projObj as PooledProjectile;
       if (!bone.active) return;
       this.hitBloodEmitter.setParticleTint(0xc77dff);
       this.hitBloodEmitter.explode(5, bone.x, bone.y);
       this.weaponSystem.bonePool.release(bone);
-    });
-
-    this.physics.add.overlap(this.weaponSystem.flaskPool.group, this.pillars, (projObj) => {
+    };
+    const onFlaskHitObstacle = (projObj: unknown) => {
       const flask = projObj as PooledProjectile;
       if (!flask.active) return;
       const fx = flask.x;
@@ -332,21 +364,39 @@ export class GameScene extends Phaser.Scene {
         this.enemyPool,
         this.getWeaponFxCallbacks()
       );
-    });
-
-    this.physics.add.overlap(this.enemySpitPool.group, this.pillars, (projObj) => {
+    };
+    const onSpitHitObstacle = (projObj: unknown) => {
       const spit = projObj as PooledProjectile;
       if (!spit.active) return;
       this.spawnSpitSplash(spit.x, spit.y);
       this.enemySpitPool.release(spit);
-    });
-
-    this.physics.add.overlap(this.bossProjPool.group, this.pillars, (projObj) => {
+    };
+    const onBossProjHitObstacle = (projObj: unknown) => {
       const proj = projObj as PooledProjectile;
       if (!proj.active) return;
       this.spawnBossProjSplash(proj.x, proj.y);
       this.bossProjPool.release(proj);
-    });
+    };
+
+    // Projectiles vs Pillars
+    this.physics.add.overlap(this.boltPool.group, this.pillars, onBoltHitObstacle);
+    this.physics.add.overlap(this.weaponSystem.fireballPool.group, this.pillars, onFireballHitObstacle);
+    this.physics.add.overlap(this.weaponSystem.arrowPool.group, this.pillars, onArrowHitObstacle);
+    this.physics.add.overlap(this.weaponSystem.daggerPool.group, this.pillars, onDaggerHitObstacle);
+    this.physics.add.overlap(this.weaponSystem.bonePool.group, this.pillars, onBoneHitObstacle);
+    this.physics.add.overlap(this.weaponSystem.flaskPool.group, this.pillars, onFlaskHitObstacle);
+    this.physics.add.overlap(this.enemySpitPool.group, this.pillars, onSpitHitObstacle);
+    this.physics.add.overlap(this.bossProjPool.group, this.pillars, onBossProjHitObstacle);
+
+    // Projectiles vs Dungeon Walls
+    this.physics.add.overlap(this.boltPool.group, this.walls, onBoltHitObstacle);
+    this.physics.add.overlap(this.weaponSystem.fireballPool.group, this.walls, onFireballHitObstacle);
+    this.physics.add.overlap(this.weaponSystem.arrowPool.group, this.walls, onArrowHitObstacle);
+    this.physics.add.overlap(this.weaponSystem.daggerPool.group, this.walls, onDaggerHitObstacle);
+    this.physics.add.overlap(this.weaponSystem.bonePool.group, this.walls, onBoneHitObstacle);
+    this.physics.add.overlap(this.weaponSystem.flaskPool.group, this.walls, onFlaskHitObstacle);
+    this.physics.add.overlap(this.enemySpitPool.group, this.walls, onSpitHitObstacle);
+    this.physics.add.overlap(this.bossProjPool.group, this.walls, onBossProjHitObstacle);
 
     this.physics.add.overlap(this.boltPool.group, this.enemyPool.group, (projObj, enemyObj) => {
       const bolt = projObj as PooledProjectile;
@@ -497,7 +547,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Camera follow & trauma shake
-    this.cameras.main.setBounds(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+    this.cameras.main.setBounds(0, 0, worldW, worldH);
     this.cameras.main.startFollow(this.player.sprite, true, 0.14, 0.14);
     this.cameras.main.setZoom(1.25);
     this.cameraJuice = new CameraJuice(this);
@@ -563,13 +613,29 @@ export class GameScene extends Phaser.Scene {
     this.events.on(HUD_TOGGLE_MUTE_EVENT, onToggleMute);
     this.events.on(HUD_RETURN_MENU_EVENT, onReturnMenu);
 
-    if (!this.scene.isActive('HudScene')) {
+    const emitMinimap = () => {
+      if (!this.scene.isActive('GameScene')) return;
+      this.events.emit(HUD_MINIMAP_INIT_EVENT, {
+        worldWidth: this.dungeon.worldWidth,
+        worldHeight: this.dungeon.worldHeight,
+        tileSize: this.dungeon.tileSize,
+        gridWidth: this.dungeon.gridWidth,
+        gridHeight: this.dungeon.gridHeight,
+        tiles: this.dungeon.tiles,
+      });
+    };
+    const hudScene = this.scene.get('HudScene');
+    if (this.scene.isActive('HudScene')) {
+      emitMinimap();
+    } else {
+      hudScene.events.once(Phaser.Scenes.Events.CREATE, emitMinimap);
       this.scene.launch('HudScene');
     }
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       touchInput.resetAll();
       soundFX.stopAmbient();
+      hudScene?.events.off(Phaser.Scenes.Events.CREATE, emitMinimap);
       this.events.off(HUD_TOGGLE_MUTE_EVENT, onToggleMute);
       this.events.off(HUD_RETURN_MENU_EVENT, onReturnMenu);
       this.boltPool.destroy();
@@ -583,8 +649,15 @@ export class GameScene extends Phaser.Scene {
       this.minionSystem.destroy();
       this.hazardZones.destroy();
       this.bossHazards.destroy();
+      this.dungeonTraps.destroy();
       this.healingShrines.destroy();
       this.player.destroy();
+      if (this.wallGfx && this.wallGfx.scene) {
+        this.wallGfx.destroy();
+      }
+      if (this.walls && this.walls.children) {
+        this.walls.clear(true, true);
+      }
     });
   }
 
@@ -768,6 +841,35 @@ export class GameScene extends Phaser.Scene {
             if (burst.scene) burst.destroy();
           },
         });
+      }
+    );
+    if (this.gameEnded) return;
+
+    // Procedural Catacomb Traps (Spike Grates, Flame Vents, Curse Runes)
+    this.dungeonTraps.update(
+      clampedDelta,
+      this.player,
+      this.enemyPool,
+      this.cameras.main.worldView,
+      this.waveDirector.elapsedSeconds,
+      this.difficulty.enemyDmgMult,
+      {
+        onHitPlayer: (dmg, tx, ty, slowFactor, slowMs) => {
+          if (slowFactor !== undefined && slowMs !== undefined && !this.player.invulnerable) {
+            this.player.applyHazardSlow(slowFactor, slowMs);
+          }
+          if (dmg > 0) {
+            this.damagePlayer(dmg, tx, ty);
+          }
+        },
+        onHitEnemy: (enemy, dmg, tx, ty, kb, applyVuln) => {
+          if (!enemy.active) return;
+          if (applyVuln) {
+            this.enemyPool.applyAcid(enemy, 1.35, 0.45, 2200);
+          }
+          const hitAngle = Math.atan2(enemy.y - ty, enemy.x - tx);
+          this.applyCombatDamage(enemy, dmg, hitAngle, kb, false, false, false);
+        },
       }
     );
     if (this.gameEnded) return;
@@ -1921,27 +2023,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildArenaLayout(): void {
-    const cx = ARENA_WIDTH / 2;
-    const cy = ARENA_HEIGHT / 2;
-
-    const offsets: Array<[number, number]> = [
-      [-260, -220],
-      [260, -220],
-      [-260, 220],
-      [260, 220],
-      [-620, -480],
-      [0, -540],
-      [620, -480],
-      [-620, 480],
-      [0, 540],
-      [620, 480],
-      [-680, 0],
-      [680, 0],
-    ];
-
-    for (const [ox, oy] of offsets) {
-      const px = cx + ox;
-      const py = cy + oy;
+    for (const p of this.dungeon.pillars) {
+      const px = p.x;
+      const py = p.y;
       this.pillarPositions.push({ x: px, y: py });
 
       this.add.image(px, py + 26, 'shadow_large').setDepth(4);

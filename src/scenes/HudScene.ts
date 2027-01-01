@@ -6,6 +6,7 @@ import {
 } from '../config/Palette';
 import type { PlayerHudSnapshot } from '../entities/Player';
 import type { BossHudInfo } from '../systems/EnemyPool';
+import type { ShrineHudInfo } from '../systems/HealingShrineSystem';
 import { userSettings } from '../state/Settings';
 import { soundFX } from '../assets/SoundFX';
 import { touchInput } from '../state/TouchInput';
@@ -15,14 +16,31 @@ export const HUD_TOGGLE_MUTE_EVENT = 'hud:toggle-mute';
 export const HUD_BANNER_EVENT = 'hud:banner';
 export const HUD_BOSS_BANNER_EVENT = 'hud:boss-banner';
 export const HUD_RETURN_MENU_EVENT = 'hud:return-menu';
+export const HUD_MINIMAP_INIT_EVENT = 'hud:minimap-init';
+
+export interface MinimapInitPayload {
+  worldWidth: number;
+  worldHeight: number;
+  tileSize: number;
+  gridWidth: number;
+  gridHeight: number;
+  tiles: Uint8Array;
+}
 
 type ExtendedBossHudInfo = BossHudInfo & {
+  x?: number;
+  y?: number;
   phase?: number;
   maxPhases?: number;
   phaseThresholds?: number[];
   isRecovering?: boolean;
   bossColor?: number;
   warningLabel?: string;
+};
+
+type ExtendedShrineHudInfo = ShrineHudInfo & {
+  x?: number;
+  y?: number;
 };
 
 /**
@@ -91,6 +109,12 @@ export class HudScene extends Phaser.Scene {
   private joyOriginX = 114;
   private joyOriginY = 430;
   private isPaused = false;
+  private minimapContainer!: Phaser.GameObjects.Container;
+  private minimapStaticGfx!: Phaser.GameObjects.Graphics;
+  private minimapDynamicGfx!: Phaser.GameObjects.Graphics;
+  private minimapWorldWidth = 0;
+  private minimapWorldHeight = 0;
+  private minimapReady = false;
   private spellSlots: Array<{
     bg: Phaser.GameObjects.Rectangle;
     icon: Phaser.GameObjects.Image;
@@ -102,6 +126,8 @@ export class HudScene extends Phaser.Scene {
   private readonly onBannerBound = (msg: string, color?: string) => this.showBanner(msg, color);
   private readonly onBossBannerBound = (msg: string, color?: string) =>
     this.showBossBanner(msg, color);
+  private readonly onMinimapInitBound = (payload: MinimapInitPayload) =>
+    this.initMinimap(payload);
   private readonly onPointerDownBound = (pointer: Phaser.Input.Pointer) =>
     this.handleJoystickDown(pointer);
   private readonly onPointerMoveBound = (pointer: Phaser.Input.Pointer) =>
@@ -808,6 +834,29 @@ export class HudScene extends Phaser.Scene {
       touchPauseText,
     ]);
 
+    // Obsidian Reliquary Dungeon Mini-Map (depth 16, hidden until HUD_MINIMAP_INIT_EVENT)
+    const minimapY = touchInput.isTouchDevice ? 294 : 456;
+    this.minimapContainer = this.add.container(70, minimapY).setDepth(16).setVisible(false);
+    const minimapBg = this.add
+      .rectangle(0, 0, 104, 104, 0x0a0712, 0.86)
+      .setStrokeStyle(1, PALETTE.uiGoldMid, 0.92);
+    const minimapFrameGfx = this.add.graphics();
+    drawReliquaryFrame(minimapFrameGfx, 0, 0, 104, 104, {
+      cornerSize: 7,
+      innerRule: false,
+    });
+    this.minimapStaticGfx = this.add.graphics();
+    this.minimapDynamicGfx = this.add.graphics();
+    this.minimapContainer.add([
+      minimapBg,
+      minimapFrameGfx,
+      this.minimapStaticGfx,
+      this.minimapDynamicGfx,
+    ]);
+    this.minimapWorldWidth = 0;
+    this.minimapWorldHeight = 0;
+    this.minimapReady = false;
+
     this.joystickPointerId = null;
     this.joyOriginX = 114;
     this.joyOriginY = 430;
@@ -823,6 +872,7 @@ export class HudScene extends Phaser.Scene {
     this.gameScene.events.on(HUD_UPDATE_EVENT, this.onHudUpdateBound);
     this.gameScene.events.on(HUD_BANNER_EVENT, this.onBannerBound);
     this.gameScene.events.on(HUD_BOSS_BANNER_EVENT, this.onBossBannerBound);
+    this.gameScene.events.on(HUD_MINIMAP_INIT_EVENT, this.onMinimapInitBound);
 
     this.bossTargetRatio = 1;
     this.bossGhostRatio = 1;
@@ -835,11 +885,21 @@ export class HudScene extends Phaser.Scene {
       this.gameScene.events.off(HUD_UPDATE_EVENT, this.onHudUpdateBound);
       this.gameScene.events.off(HUD_BANNER_EVENT, this.onBannerBound);
       this.gameScene.events.off(HUD_BOSS_BANNER_EVENT, this.onBossBannerBound);
+      this.gameScene.events.off(HUD_MINIMAP_INIT_EVENT, this.onMinimapInitBound);
       this.input.off('pointerdown', this.onPointerDownBound);
       this.input.off('pointermove', this.onPointerMoveBound);
       this.input.off('pointerup', this.onPointerUpBound);
       this.input.off('pointerupoutside', this.onPointerUpBound);
       this.input.off('gameout', this.onGameOutBound);
+      if (this.minimapStaticGfx && this.minimapStaticGfx.scene) {
+        this.minimapStaticGfx.clear();
+      }
+      if (this.minimapDynamicGfx && this.minimapDynamicGfx.scene) {
+        this.minimapDynamicGfx.clear();
+      }
+      this.minimapReady = false;
+      this.minimapWorldWidth = 0;
+      this.minimapWorldHeight = 0;
       this.joystickPointerId = null;
       this.isPaused = false;
       touchInput.resetAll();
@@ -1165,6 +1225,9 @@ export class HudScene extends Phaser.Scene {
       this.classBadgeText.setVisible(false);
     }
 
+    // Live Mini-Map dots (Zero-GC update)
+    this.updateMinimapDots(snap);
+
     // Pause dim & Touch Controls visibility/state
     this.isPaused = snap.paused;
     this.pauseOverlay.setVisible(snap.paused);
@@ -1208,6 +1271,128 @@ export class HudScene extends Phaser.Scene {
         this.touchFlaskText.setColor('#8a7d9e');
       }
     }
+  }
+
+  private initMinimap(payload: MinimapInitPayload): void {
+    if (
+      !this.minimapContainer ||
+      !this.minimapContainer.scene ||
+      !this.minimapStaticGfx ||
+      !this.minimapStaticGfx.scene
+    ) {
+      return;
+    }
+
+    const { worldWidth, worldHeight, gridWidth, gridHeight, tiles } = payload;
+    if (worldWidth <= 0 || worldHeight <= 0 || gridWidth <= 0 || gridHeight <= 0) {
+      return;
+    }
+
+    this.minimapWorldWidth = worldWidth;
+    this.minimapWorldHeight = worldHeight;
+    this.minimapReady = true;
+
+    const mapY = touchInput.isTouchDevice ? 294 : 456;
+    this.minimapContainer.setPosition(70, mapY).setVisible(true);
+
+    const innerSize = 96;
+    const half = innerSize * 0.5;
+    const cellW = innerSize / gridWidth;
+    const cellH = innerSize / gridHeight;
+    const drawW = Math.max(1, cellW + 0.35);
+    const drawH = Math.max(1, cellH + 0.35);
+
+    const g = this.minimapStaticGfx;
+    g.clear();
+
+    // Inner obsidian backdrop
+    g.fillStyle(0x110c1c, 0.72);
+    g.fillRect(-half, -half, innerSize, innerSize);
+
+    // Draw walkable floor tiles once: muted stone-violet edges + brighter room centers
+    for (let gy = 0; gy < gridHeight; gy++) {
+      const rowOffset = gy * gridWidth;
+      for (let gx = 0; gx < gridWidth; gx++) {
+        if (tiles[rowOffset + gx] === 0) continue;
+
+        const isInterior =
+          gx > 0 &&
+          gx < gridWidth - 1 &&
+          gy > 0 &&
+          gy < gridHeight - 1 &&
+          tiles[rowOffset + gx - 1] > 0 &&
+          tiles[rowOffset + gx + 1] > 0 &&
+          tiles[rowOffset - gridWidth + gx] > 0 &&
+          tiles[rowOffset + gridWidth + gx] > 0;
+
+        g.fillStyle(isInterior ? 0x45385e : 0x362c4a, isInterior ? 0.95 : 0.9);
+        g.fillRect(-half + gx * cellW, -half + gy * cellH, drawW, drawH);
+      }
+    }
+
+    // Subtle inner antique hairline
+    g.lineStyle(1, PALETTE.uiGoldDark, 0.48);
+    g.strokeRect(-half, -half, innerSize, innerSize);
+
+    if (this.minimapDynamicGfx && this.minimapDynamicGfx.scene) {
+      this.minimapDynamicGfx.clear();
+    }
+  }
+
+  private updateMinimapDots(snap: PlayerHudSnapshot): void {
+    if (
+      !this.minimapReady ||
+      this.minimapWorldWidth <= 0 ||
+      this.minimapWorldHeight <= 0 ||
+      !this.minimapContainer ||
+      !this.minimapContainer.scene ||
+      !this.minimapDynamicGfx ||
+      !this.minimapDynamicGfx.scene
+    ) {
+      return;
+    }
+
+    this.minimapContainer.setPosition(70, touchInput.isTouchDevice ? 294 : 456);
+
+    const g = this.minimapDynamicGfx;
+    g.clear();
+
+    const invW = 96 / this.minimapWorldWidth;
+    const invH = 96 / this.minimapWorldHeight;
+    const now = this.time.now;
+
+    // Active Healing Shrine: pulsing emerald dot (r = 3.2, 0x52e59a)
+    const shrine: ExtendedShrineHudInfo | null = snap.shrine;
+    if (shrine && typeof shrine.x === 'number' && typeof shrine.y === 'number') {
+      const sx = Phaser.Math.Clamp(shrine.x * invW - 48, -45, 45);
+      const sy = Phaser.Math.Clamp(shrine.y * invH - 48, -45, 45);
+      const shrinePulse = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(now * 0.008));
+      g.fillStyle(0x52e59a, 0.28 * shrinePulse);
+      g.fillCircle(sx, sy, 5.2);
+      g.fillStyle(0x52e59a, shrinePulse);
+      g.fillCircle(sx, sy, 3.2);
+    }
+
+    // Active Boss: pulsing crimson/boss-colored dot (r = 4, 1px #ffe066 ring)
+    const boss: ExtendedBossHudInfo | null = snap.boss;
+    if (boss && typeof boss.x === 'number' && typeof boss.y === 'number') {
+      const bx = Phaser.Math.Clamp(boss.x * invW - 48, -44, 44);
+      const by = Phaser.Math.Clamp(boss.y * invH - 48, -44, 44);
+      const bossColor = boss.bossColor ?? 0xff2950;
+      const bossPulse = 0.7 + 0.3 * (0.5 + 0.5 * Math.sin(now * 0.011));
+      g.fillStyle(bossColor, bossPulse);
+      g.fillCircle(bx, by, 4);
+      g.lineStyle(1, 0xffe066, bossPulse);
+      g.strokeCircle(bx, by, 4.5);
+    }
+
+    // Player: crisp cyan-ivory dot (r = 3, 0x7cf0ff, 1px #ffffff core)
+    const px = Phaser.Math.Clamp(snap.playerX * invW - 48, -45, 45);
+    const py = Phaser.Math.Clamp(snap.playerY * invH - 48, -45, 45);
+    g.fillStyle(0x7cf0ff, 1);
+    g.fillCircle(px, py, 3);
+    g.fillStyle(0xffffff, 1);
+    g.fillCircle(px, py, 1.2);
   }
 
   private handleJoystickDown(pointer: Phaser.Input.Pointer): void {

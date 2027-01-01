@@ -49,6 +49,8 @@ export interface PlayerHudSnapshot {
   shrine: ShrineHudInfo | null;
   difficultyLabel: string;
   difficultyColor: string;
+  playerX: number;
+  playerY: number;
 }
 
 export class Player {
@@ -418,6 +420,8 @@ export class Player {
       shrine,
       difficultyLabel,
       difficultyColor,
+      playerX: this.sprite.x,
+      playerY: this.sprite.y,
     };
   }
 

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { DIFFICULTY_CONFIGS, type DifficultyConfig } from '../config/Difficulty';
 import { ENEMY_REGISTRY, REGULAR_ENEMY_IDS, type EnemyId } from '../config/Enemies';
+import type { DungeonMap } from './DungeonGenerator';
 
 export const ENABLED_BOSS_IDS: EnemyId[] = ['skeleton_hand', 'bell_warden', 'crimson_stag'];
 
@@ -36,6 +37,7 @@ export class WaveDirector {
 
   private readonly worldBounds: Phaser.Geom.Rectangle;
   private readonly difficulty: DifficultyConfig;
+  private readonly dungeon?: DungeonMap;
   private readonly bossIntervalSec = 95;
 
   // Zero-GC reusable buffers
@@ -58,10 +60,12 @@ export class WaveDirector {
 
   constructor(
     worldBounds: Phaser.Geom.Rectangle,
-    difficulty: DifficultyConfig = DIFFICULTY_CONFIGS.hunter
+    difficulty: DifficultyConfig = DIFFICULTY_CONFIGS.hunter,
+    dungeon?: DungeonMap
   ) {
     this.worldBounds = worldBounds;
     this.difficulty = difficulty;
+    this.dungeon = dungeon;
     for (let i = 0; i < 24; i++) {
       this.instructionPool.push({
         id: 'slime',
@@ -168,15 +172,29 @@ export class WaveDirector {
 
       for (let i = 0; i < 2; i++) {
         if (activeEnemyCount + this.outBuffer.length >= maxActiveEnemies) break;
-        const gx = Phaser.Math.Clamp(anchorX + (i === 0 ? -36 : 36), minX, maxX);
-        const gy = Phaser.Math.Clamp(anchorY + Phaser.Math.FloatBetween(-18, 18), minY, maxY);
-        this.pushInstruction('crypt_golem', gx, gy, hpMultiplier, damageMultiplier);
+        const rawGx = Phaser.Math.Clamp(anchorX + (i === 0 ? -36 : 36), minX, maxX);
+        const rawGy = Phaser.Math.Clamp(anchorY + Phaser.Math.FloatBetween(-18, 18), minY, maxY);
+        const pt = this.dungeon ? this.dungeon.findNearestWalkable(rawGx, rawGy) : null;
+        this.pushInstruction(
+          'crypt_golem',
+          pt ? pt.x : rawGx,
+          pt ? pt.y : rawGy,
+          hpMultiplier,
+          damageMultiplier
+        );
       }
       for (let i = 0; i < 3; i++) {
         if (activeEnemyCount + this.outBuffer.length >= maxActiveEnemies) break;
-        const lx = Phaser.Math.Clamp(anchorX + (i - 1) * 44, minX, maxX);
-        const ly = Phaser.Math.Clamp(anchorY + Phaser.Math.FloatBetween(-48, 48), minY, maxY);
-        this.pushInstruction('llama', lx, ly, hpMultiplier, damageMultiplier);
+        const rawLx = Phaser.Math.Clamp(anchorX + (i - 1) * 44, minX, maxX);
+        const rawLy = Phaser.Math.Clamp(anchorY + Phaser.Math.FloatBetween(-48, 48), minY, maxY);
+        const pt = this.dungeon ? this.dungeon.findNearestWalkable(rawLx, rawLy) : null;
+        this.pushInstruction(
+          'llama',
+          pt ? pt.x : rawLx,
+          pt ? pt.y : rawLy,
+          hpMultiplier,
+          damageMultiplier
+        );
       }
     }
 
@@ -350,8 +368,15 @@ export class WaveDirector {
       y = Phaser.Math.FloatBetween(camView.top - pad, camView.bottom + pad);
     }
 
-    this.tempPoint.x = Phaser.Math.Clamp(x, minX, maxX);
-    this.tempPoint.y = Phaser.Math.Clamp(y, minY, maxY);
+    let clampedX = Phaser.Math.Clamp(x, minX, maxX);
+    let clampedY = Phaser.Math.Clamp(y, minY, maxY);
+    if (this.dungeon && !this.dungeon.isWalkableWorld(clampedX, clampedY, 20)) {
+      const safe = this.dungeon.findNearestWalkable(clampedX, clampedY);
+      clampedX = safe.x;
+      clampedY = safe.y;
+    }
+    this.tempPoint.x = clampedX;
+    this.tempPoint.y = clampedY;
     return this.tempPoint;
   }
 
@@ -359,6 +384,13 @@ export class WaveDirector {
     camView: Phaser.Geom.Rectangle,
     pad: number
   ): { x: number; y: number } {
+    if (this.dungeon) {
+      const pt = this.dungeon.pickWalkableOffscreenPoint(camView, pad);
+      this.tempPoint.x = pt.x;
+      this.tempPoint.y = pt.y;
+      return this.tempPoint;
+    }
+
     const minX = this.worldBounds.x + 40;
     const maxX = this.worldBounds.right - 40;
     const minY = this.worldBounds.y + 40;

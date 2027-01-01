@@ -1,7 +1,10 @@
 import Phaser from 'phaser';
 import type { Player } from '../entities/Player';
+import type { DungeonMap } from './DungeonGenerator';
 
 export interface ShrineHudInfo {
+  x: number;
+  y: number;
   onScreen: boolean;
   angleFromPlayer: number;
   channelRatio: number; // 0..1
@@ -32,6 +35,7 @@ const SPAWN_ATTEMPTS = 16;
 export class HealingShrineSystem {
   private readonly worldBounds: Phaser.Geom.Rectangle;
   private readonly pillarPositions: ReadonlyArray<{ x: number; y: number }>;
+  private readonly dungeon?: DungeonMap;
   private readonly gfx: Phaser.GameObjects.Graphics;
 
   private active = false;
@@ -45,10 +49,12 @@ export class HealingShrineSystem {
   constructor(
     scene: Phaser.Scene,
     worldBounds: Phaser.Geom.Rectangle,
-    pillarPositions: ReadonlyArray<{ x: number; y: number }>
+    pillarPositions: ReadonlyArray<{ x: number; y: number }>,
+    dungeon?: DungeonMap
   ) {
     this.worldBounds = worldBounds;
     this.pillarPositions = pillarPositions;
+    this.dungeon = dungeon;
     this.gfx = scene.add.graphics().setDepth(4);
   }
 
@@ -98,6 +104,8 @@ export class HealingShrineSystem {
   ): ShrineHudInfo | null {
     if (!this.active) return null;
     return {
+      x: this.shrineX,
+      y: this.shrineY,
       onScreen: camView.contains(this.shrineX, this.shrineY),
       angleFromPlayer: Math.atan2(this.shrineY - playerY, this.shrineX - playerX),
       channelRatio: Phaser.Math.Clamp(this.channelMs / CHANNEL_DURATION_MS, 0, 1),
@@ -131,6 +139,10 @@ export class HealingShrineSystem {
       const cx = Phaser.Math.Clamp(rawX, minX, maxX);
       const cy = Phaser.Math.Clamp(rawY, minY, maxY);
 
+      if (this.dungeon && !this.dungeon.isWalkableWorld(cx, cy, 42)) {
+        continue;
+      }
+
       let nearestPillarSq = Number.POSITIVE_INFINITY;
       for (let i = 0; i < this.pillarPositions.length; i++) {
         const p = this.pillarPositions[i];
@@ -153,6 +165,12 @@ export class HealingShrineSystem {
         chosenX = cx;
         chosenY = cy;
       }
+    }
+
+    if (this.dungeon && !this.dungeon.isWalkableWorld(chosenX, chosenY, 42)) {
+      const safe = this.dungeon.findNearestWalkable(chosenX, chosenY);
+      chosenX = safe.x;
+      chosenY = safe.y;
     }
 
     this.active = true;
