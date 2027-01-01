@@ -7,6 +7,7 @@ import {
   type WeaponStyleDefinition,
 } from '../config/Classes';
 import type { ClassMasteryBonuses, ComputedMetaBonuses } from '../state/MetaProgression';
+import { touchInput } from '../state/TouchInput';
 import { soundFX } from '../assets/SoundFX';
 import type { BossHudInfo } from '../systems/EnemyPool';
 import type { ShrineHudInfo } from '../systems/HealingShrineSystem';
@@ -160,6 +161,7 @@ export class Player {
     this.weaponStyle = getHeroStyle(classId, styleId);
     this.masteryBonuses = masteryBonuses;
     this.hurtInvulnDurationMs = hurtInvulnMs;
+    this.aimMode = touchInput.isTouchDevice ? 'auto' : 'manual';
 
     const mMult = masteryBonuses.masterStatMult;
     const styleBonuses = this.weaponStyle.bonuses;
@@ -237,6 +239,10 @@ export class Player {
     this.aimMode = this.aimMode === 'manual' ? 'auto' : 'manual';
     soundFX.play('toggle', { pitchSemitones: this.aimMode === 'auto' ? 4 : -2 });
     return this.aimMode;
+  }
+
+  public getMoveDirection(): Readonly<{ x: number; y: number }> {
+    return this.lastMoveDir;
   }
 
   public get invulnerable(): boolean {
@@ -487,12 +493,16 @@ export class Player {
     if (Math.abs(this.hurtKnockVx) < 4) this.hurtKnockVx = 0;
     if (Math.abs(this.hurtKnockVy) < 4) this.hurtKnockVy = 0;
 
-    const inputX =
+    const kbX =
       (this.keys.d.isDown || this.keys.right.isDown ? 1 : 0) -
       (this.keys.a.isDown || this.keys.left.isDown ? 1 : 0);
-    const inputY =
+    const kbY =
       (this.keys.s.isDown || this.keys.down.isDown ? 1 : 0) -
       (this.keys.w.isDown || this.keys.up.isDown ? 1 : 0);
+    const hasTouchMove =
+      Math.abs(touchInput.moveX) > 0.08 || Math.abs(touchInput.moveY) > 0.08;
+    const inputX = hasTouchMove ? touchInput.moveX : kbX;
+    const inputY = hasTouchMove ? touchInput.moveY : kbY;
 
     const hasMoveInput = inputX !== 0 || inputY !== 0;
     if (hasMoveInput) {
@@ -500,7 +510,7 @@ export class Player {
     }
 
     if (
-      Phaser.Input.Keyboard.JustDown(this.keys.dash) &&
+      (Phaser.Input.Keyboard.JustDown(this.keys.dash) || touchInput.consumeDash()) &&
       !this.isDashing &&
       this.dashCooldownRemainingMs <= 0
     ) {

@@ -2,7 +2,12 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>Hunt</title>
     <link
       rel="icon"
@@ -18,11 +23,16 @@
       html,
       body {
         width: 100%;
-        height: 100%;
+        height: 100dvh;
         overflow: hidden;
         background: #09080d;
         font-family: monospace;
         user-select: none;
+        touch-action: none;
+        overscroll-behavior: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
       }
       #game-container {
         width: 100%;
@@ -35,10 +45,81 @@
         image-rendering: pixelated;
         image-rendering: crisp-edges;
       }
+      #rotate-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: rgba(9, 8, 13, 0.94);
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      @media (orientation: portrait) and (pointer: coarse) {
+        #rotate-overlay:not(.dismissed) {
+          display: flex;
+        }
+      }
+      .rotate-card {
+        width: 100%;
+        max-width: 320px;
+        background: #120d1b;
+        border: 2px solid #c99c46;
+        box-shadow: 0 0 28px rgba(0, 0, 0, 0.8), inset 0 0 0 1px rgba(201, 156, 70, 0.25);
+        padding: 28px 22px 22px;
+        text-align: center;
+        color: #f3ead8;
+      }
+      .rotate-title {
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: 0.22em;
+        color: #c99c46;
+        margin-bottom: 14px;
+      }
+      .rotate-text {
+        font-size: 14px;
+        line-height: 1.5;
+        color: #f3ead8;
+        margin-bottom: 20px;
+      }
+      .rotate-dismiss {
+        background: transparent;
+        border: 1px solid rgba(201, 156, 70, 0.55);
+        color: #d8ccb8;
+        font-family: monospace;
+        font-size: 12px;
+        padding: 8px 14px;
+        cursor: pointer;
+        letter-spacing: 0.04em;
+      }
+      .rotate-dismiss:active {
+        background: rgba(201, 156, 70, 0.16);
+      }
     </style>
   </head>
   <body>
     <div id="game-container"></div>
+    <div id="rotate-overlay" role="dialog" aria-modal="true" aria-label="Поверните экран">
+      <div class="rotate-card">
+        <div class="rotate-title">H U N T</div>
+        <p class="rotate-text">Поверните телефон горизонтально для удобной игры</p>
+        <button type="button" id="rotate-dismiss-btn" class="rotate-dismiss">
+          Играть вертикально
+        </button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var btn = document.getElementById('rotate-dismiss-btn');
+        var overlay = document.getElementById('rotate-overlay');
+        if (btn && overlay) {
+          btn.addEventListener('click', function () {
+            overlay.classList.add('dismissed');
+          });
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

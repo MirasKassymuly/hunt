@@ -8,6 +8,7 @@ import type { PlayerHudSnapshot } from '../entities/Player';
 import type { BossHudInfo } from '../systems/EnemyPool';
 import { userSettings } from '../state/Settings';
 import { soundFX } from '../assets/SoundFX';
+import { touchInput } from '../state/TouchInput';
 
 export const HUD_UPDATE_EVENT = 'hud:update';
 export const HUD_TOGGLE_MUTE_EVENT = 'hud:toggle-mute';
@@ -76,6 +77,20 @@ export class HudScene extends Phaser.Scene {
   private shakeToggleText!: Phaser.GameObjects.Text;
   private dmgNumToggleText!: Phaser.GameObjects.Text;
   private musicToggleText!: Phaser.GameObjects.Text;
+  private controlsStripContainer!: Phaser.GameObjects.Container;
+  private touchContainer!: Phaser.GameObjects.Container;
+  private joyOuter!: Phaser.GameObjects.Arc;
+  private joyKnob!: Phaser.GameObjects.Arc;
+  private touchUltCircle!: Phaser.GameObjects.Arc;
+  private touchUltText!: Phaser.GameObjects.Text;
+  private touchDashCircle!: Phaser.GameObjects.Arc;
+  private touchDashText!: Phaser.GameObjects.Text;
+  private touchFlaskCircle!: Phaser.GameObjects.Arc;
+  private touchFlaskText!: Phaser.GameObjects.Text;
+  private joystickPointerId: number | null = null;
+  private joyOriginX = 114;
+  private joyOriginY = 430;
+  private isPaused = false;
   private spellSlots: Array<{
     bg: Phaser.GameObjects.Rectangle;
     icon: Phaser.GameObjects.Image;
@@ -87,6 +102,13 @@ export class HudScene extends Phaser.Scene {
   private readonly onBannerBound = (msg: string, color?: string) => this.showBanner(msg, color);
   private readonly onBossBannerBound = (msg: string, color?: string) =>
     this.showBossBanner(msg, color);
+  private readonly onPointerDownBound = (pointer: Phaser.Input.Pointer) =>
+    this.handleJoystickDown(pointer);
+  private readonly onPointerMoveBound = (pointer: Phaser.Input.Pointer) =>
+    this.handleJoystickMove(pointer);
+  private readonly onPointerUpBound = (pointer: Phaser.Input.Pointer) =>
+    this.handleJoystickUp(pointer);
+  private readonly onGameOutBound = () => this.resetJoystick(false);
 
   constructor() {
     super({ key: 'HudScene' });
@@ -493,14 +515,14 @@ export class HudScene extends Phaser.Scene {
     this.pauseOverlay = this.add.container(480, 270).setDepth(30).setVisible(false);
     const pauseDim = this.add.rectangle(0, 0, 960, 540, 0x05030a, 0.78).setInteractive();
     const pauseCard = this.add
-      .rectangle(0, 0, 352, 294, PALETTE.uiPanelBg, 0.96)
+      .rectangle(0, 0, 352, 342, PALETTE.uiPanelBg, 0.96)
       .setStrokeStyle(2, PALETTE.uiGoldBrass);
     const pauseOrnaments = this.add.graphics();
-    drawReliquaryFrame(pauseOrnaments, 0, 0, 352, 294, { cornerSize: 12 });
-    drawOrnamentalRule(pauseOrnaments, 0, -64, 128, PALETTE.uiGoldBrass, 0.8);
+    drawReliquaryFrame(pauseOrnaments, 0, 0, 352, 342, { cornerSize: 12 });
+    drawOrnamentalRule(pauseOrnaments, 0, -90, 128, PALETTE.uiGoldBrass, 0.8);
 
     const pauseTitle = this.add
-      .text(0, -108, 'ПАУЗА', {
+      .text(0, -134, 'ПАУЗА', {
         fontFamily: 'monospace',
         fontSize: '28px',
         fontStyle: 'bold',
@@ -510,7 +532,7 @@ export class HudScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
     const pauseHint = this.add
-      .text(0, -80, 'Нажми ESC или P, чтобы продолжить', {
+      .text(0, -106, 'Нажми ESC или P, чтобы продолжить', {
         fontFamily: 'monospace',
         fontSize: '11px',
         color: PALETTE.uiParchmentMutedHex,
@@ -546,20 +568,45 @@ export class HudScene extends Phaser.Scene {
       return [btn, label];
     };
 
-    const [shakeBtn, shakeLbl] = makeToggleRow(-34, () => userSettings.toggleScreenShake());
-    const [dmgBtn, dmgLbl] = makeToggleRow(4, () => userSettings.toggleDamageNumbers());
-    const [musicBtn, musicLbl] = makeToggleRow(42, () => userSettings.toggleAmbientMusic());
+    const [shakeBtn, shakeLbl] = makeToggleRow(-60, () => userSettings.toggleScreenShake());
+    const [dmgBtn, dmgLbl] = makeToggleRow(-22, () => userSettings.toggleDamageNumbers());
+    const [musicBtn, musicLbl] = makeToggleRow(16, () => userSettings.toggleAmbientMusic());
     this.shakeToggleText = shakeLbl;
     this.dmgNumToggleText = dmgLbl;
     this.musicToggleText = musicLbl;
     this.refreshSettingLabels();
 
+    const resumeBtn = this.add
+      .rectangle(0, 66, 280, 36, 0x162b22)
+      .setStrokeStyle(1.5, PALETTE.uiGoldBright)
+      .setInteractive({ useHandCursor: true });
+    const resumeBtnText = this.add
+      .text(0, 66, 'ПРОДОЛЖИТЬ', {
+        fontFamily: 'monospace',
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: PALETTE.uiGoldHex,
+      })
+      .setOrigin(0.5);
+    resumeBtn.on('pointerover', () => {
+      resumeBtn.setFillStyle(0x204032);
+      resumeBtnText.setColor(PALETTE.uiParchmentHex);
+    });
+    resumeBtn.on('pointerout', () => {
+      resumeBtn.setFillStyle(0x162b22);
+      resumeBtnText.setColor(PALETTE.uiGoldHex);
+    });
+    resumeBtn.on('pointerdown', () => {
+      soundFX.play('toggle');
+      touchInput.triggerPause();
+    });
+
     const menuBtn = this.add
-      .rectangle(0, 98, 280, 36, PALETTE.uiCrimsonDark)
+      .rectangle(0, 114, 280, 36, PALETTE.uiCrimsonDark)
       .setStrokeStyle(1.5, PALETTE.uiGoldBright)
       .setInteractive({ useHandCursor: true });
     const menuBtnText = this.add
-      .text(0, 98, 'ЗАВЕРШИТЬ ЗАБЕГ (С ДОБЫЧЕЙ)', {
+      .text(0, 114, 'ЗАВЕРШИТЬ ЗАБЕГ (С ДОБЫЧЕЙ)', {
         fontFamily: 'monospace',
         fontSize: '12px',
         fontStyle: 'bold',
@@ -590,17 +637,21 @@ export class HudScene extends Phaser.Scene {
       dmgLbl,
       musicBtn,
       musicLbl,
+      resumeBtn,
+      resumeBtnText,
       menuBtn,
       menuBtnText,
     ]);
 
-    // Bottom control hints strip (Obsidian Reliquary)
-    this.add
+    // Bottom control hints strip (Obsidian Reliquary — hidden on touch devices)
+    this.controlsStripContainer = this.add
+      .container(0, 0)
+      .setDepth(10)
+      .setVisible(!touchInput.isTouchDevice);
+    const controlsBg = this.add
       .rectangle(480, 522, 816, 22, PALETTE.uiPanelBg, 0.82)
-      .setStrokeStyle(1, PALETTE.uiGoldDark, 0.78)
-      .setDepth(10);
-
-    this.add
+      .setStrokeStyle(1, PALETTE.uiGoldDark, 0.78);
+    const controlsText = this.add
       .text(
         480,
         522,
@@ -611,8 +662,134 @@ export class HudScene extends Phaser.Scene {
           color: PALETTE.uiParchmentMutedHex,
         }
       )
-      .setOrigin(0.5)
-      .setDepth(11);
+      .setOrigin(0.5);
+    this.controlsStripContainer.add([controlsBg, controlsText]);
+
+    // Mobile Touch Controls Overlay (depth 22, shown only on touch devices when unpaused)
+    this.touchContainer = this.add
+      .container(0, 0)
+      .setDepth(22)
+      .setVisible(touchInput.isTouchDevice);
+
+    // 1. Floating Multi-Touch Virtual Joystick (Left Thumb)
+    this.joyOuter = this.add
+      .circle(114, 430, 52, 0x0e0a16, 0.38)
+      .setStrokeStyle(2, PALETTE.uiGoldMid, 0.75)
+      .setAlpha(0.42);
+    this.joyKnob = this.add
+      .circle(114, 430, 22, PALETTE.uiGoldBrass, 0.62)
+      .setStrokeStyle(2, 0xf3ead8, 0.85)
+      .setAlpha(0.42);
+
+    // 2. Right-Thumb Ergonomic Action Buttons (Obsidian Reliquary)
+    this.touchUltCircle = this.add
+      .circle(858, 432, 40, 0x161022, 0.78)
+      .setStrokeStyle(3, PALETTE.uiGoldBright, 0.95)
+      .setInteractive(new Phaser.Geom.Circle(40, 40, 40), Phaser.Geom.Circle.Contains);
+    this.touchUltText = this.add
+      .text(858, 432, 'УЛЬТА', {
+        fontFamily: 'monospace',
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: PALETTE.uiGoldHex,
+        stroke: '#090610',
+        strokeThickness: 3,
+        align: 'center',
+      })
+      .setOrigin(0.5);
+    this.touchUltCircle.on('pointerdown', () => {
+      touchInput.triggerUlt();
+      this.touchUltCircle.setScale(0.92);
+    });
+    this.touchUltCircle.on('pointerup', () => this.touchUltCircle.setScale(1));
+    this.touchUltCircle.on('pointerout', () => this.touchUltCircle.setScale(1));
+
+    this.touchDashCircle = this.add
+      .circle(762, 462, 32, 0x101824, 0.78)
+      .setStrokeStyle(2.5, 0x6ce8ff, 0.95)
+      .setInteractive(new Phaser.Geom.Circle(32, 32, 32), Phaser.Geom.Circle.Contains);
+    this.touchDashText = this.add
+      .text(762, 462, 'РЫВОК', {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: PALETTE.uiCyanHex,
+        stroke: '#090610',
+        strokeThickness: 3,
+        align: 'center',
+      })
+      .setOrigin(0.5);
+    this.touchDashCircle.on('pointerdown', () => {
+      touchInput.triggerDash();
+      this.touchDashCircle.setScale(0.92);
+    });
+    this.touchDashCircle.on('pointerup', () => this.touchDashCircle.setScale(1));
+    this.touchDashCircle.on('pointerout', () => this.touchDashCircle.setScale(1));
+
+    this.touchFlaskCircle = this.add
+      .circle(890, 336, 28, 0x0c2018, 0.78)
+      .setStrokeStyle(2.5, 0x52e59a, 0.95)
+      .setInteractive(new Phaser.Geom.Circle(28, 28, 28), Phaser.Geom.Circle.Contains);
+    this.touchFlaskText = this.add
+      .text(890, 336, 'ФЛЯГА\n2/2', {
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#52e59a',
+        stroke: '#090610',
+        strokeThickness: 3,
+        align: 'center',
+      })
+      .setOrigin(0.5);
+    this.touchFlaskCircle.on('pointerdown', () => {
+      touchInput.triggerFlask();
+      this.touchFlaskCircle.setScale(0.92);
+    });
+    this.touchFlaskCircle.on('pointerup', () => this.touchFlaskCircle.setScale(1));
+    this.touchFlaskCircle.on('pointerout', () => this.touchFlaskCircle.setScale(1));
+
+    // 3. Top-Center Touch Pause Button beside timer plaque
+    const touchPauseBtn = this.add
+      .rectangle(556, topY + 18, 32, 30, PALETTE.uiPanelBg, 0.9)
+      .setStrokeStyle(1.5, PALETTE.uiGoldBrass, 0.95)
+      .setInteractive({ useHandCursor: true });
+    const touchPauseText = this.add
+      .text(556, topY + 18, 'II', {
+        fontFamily: 'monospace',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: PALETTE.uiParchmentHex,
+        stroke: '#090610',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+    touchPauseBtn.on('pointerdown', () => {
+      touchInput.triggerPause();
+    });
+
+    this.touchContainer.add([
+      this.joyOuter,
+      this.joyKnob,
+      this.touchUltCircle,
+      this.touchUltText,
+      this.touchDashCircle,
+      this.touchDashText,
+      this.touchFlaskCircle,
+      this.touchFlaskText,
+      touchPauseBtn,
+      touchPauseText,
+    ]);
+
+    this.joystickPointerId = null;
+    this.joyOriginX = 114;
+    this.joyOriginY = 430;
+    this.isPaused = false;
+
+    this.input.on('pointerdown', this.onPointerDownBound);
+    this.input.on('pointermove', this.onPointerMoveBound);
+    this.input.on('pointerup', this.onPointerUpBound);
+    this.input.on('pointerupoutside', this.onPointerUpBound);
+    this.input.on('gameout', this.onGameOutBound);
 
     this.gameScene = this.scene.get('GameScene');
     this.gameScene.events.on(HUD_UPDATE_EVENT, this.onHudUpdateBound);
@@ -630,6 +807,14 @@ export class HudScene extends Phaser.Scene {
       this.gameScene.events.off(HUD_UPDATE_EVENT, this.onHudUpdateBound);
       this.gameScene.events.off(HUD_BANNER_EVENT, this.onBannerBound);
       this.gameScene.events.off(HUD_BOSS_BANNER_EVENT, this.onBossBannerBound);
+      this.input.off('pointerdown', this.onPointerDownBound);
+      this.input.off('pointermove', this.onPointerMoveBound);
+      this.input.off('pointerup', this.onPointerUpBound);
+      this.input.off('pointerupoutside', this.onPointerUpBound);
+      this.input.off('gameout', this.onGameOutBound);
+      this.joystickPointerId = null;
+      this.isPaused = false;
+      touchInput.resetAll();
       this.bossBarActive = false;
       this.bossIsRecovering = false;
       this.bossLastName = '';
@@ -952,7 +1137,105 @@ export class HudScene extends Phaser.Scene {
       this.classBadgeText.setVisible(false);
     }
 
-    // Pause dim
+    // Pause dim & Touch Controls visibility/state
+    this.isPaused = snap.paused;
     this.pauseOverlay.setVisible(snap.paused);
+    this.controlsStripContainer.setVisible(!touchInput.isTouchDevice);
+
+    const showTouch = touchInput.isTouchDevice && !snap.paused;
+    if (!showTouch && this.joystickPointerId !== null) {
+      this.resetJoystick(false);
+    }
+    this.touchContainer.setVisible(showTouch);
+
+    if (showTouch) {
+      // ULT button state
+      if (ult.isActive) {
+        this.touchUltCircle.setStrokeStyle(3, 0xff5c7a, 1).setAlpha(1);
+        this.touchUltText.setText('АКТ!').setColor('#ff8fa3');
+      } else if (ult.cooldownRatio >= 1) {
+        this.touchUltCircle.setStrokeStyle(3, PALETTE.uiGoldBright, 0.95).setAlpha(1);
+        this.touchUltText.setText('УЛЬТА').setColor(PALETTE.uiGoldHex);
+      } else {
+        this.touchUltCircle.setStrokeStyle(3, 0x6e4d94, 0.85).setAlpha(0.78);
+        this.touchUltText.setText(`${ult.cooldownLeftSec}с`).setColor(PALETTE.uiParchmentMutedHex);
+      }
+
+      // DASH button state
+      if (snap.dashCooldownRatio >= 1) {
+        this.touchDashCircle.setStrokeStyle(2.5, 0x6ce8ff, 0.95).setAlpha(1);
+        this.touchDashText.setColor(PALETTE.uiCyanHex);
+      } else {
+        this.touchDashCircle.setStrokeStyle(2.5, 0x524470, 0.82).setAlpha(0.72);
+        this.touchDashText.setColor(PALETTE.uiParchmentDimHex);
+      }
+
+      // FLASK button state
+      this.touchFlaskText.setText(`ФЛЯГА\n${snap.flaskCharges}/${snap.maxFlaskCharges}`);
+      if (snap.flaskCharges > 0) {
+        this.touchFlaskCircle.setStrokeStyle(2.5, 0x52e59a, 0.95).setAlpha(1);
+        this.touchFlaskText.setColor('#52e59a');
+      } else {
+        this.touchFlaskCircle.setStrokeStyle(2.5, 0x4a3b5c, 0.8).setAlpha(0.68);
+        this.touchFlaskText.setColor('#8a7d9e');
+      }
+    }
+  }
+
+  private handleJoystickDown(pointer: Phaser.Input.Pointer): void {
+    if (!touchInput.isTouchDevice || this.isPaused || this.joystickPointerId !== null) return;
+    if (pointer.x >= 430 || pointer.y <= 165) return;
+
+    this.joystickPointerId = pointer.id;
+    this.joyOriginX = Phaser.Math.Clamp(pointer.x, 76, 360);
+    this.joyOriginY = Phaser.Math.Clamp(pointer.y, 220, 476);
+
+    this.tweens.killTweensOf([this.joyOuter, this.joyKnob]);
+    this.joyOuter.setPosition(this.joyOriginX, this.joyOriginY).setAlpha(0.9);
+    this.joyKnob.setPosition(this.joyOriginX, this.joyOriginY).setAlpha(0.9);
+  }
+
+  private handleJoystickMove(pointer: Phaser.Input.Pointer): void {
+    if (pointer.id !== this.joystickPointerId) return;
+
+    const dx = pointer.x - this.joyOriginX;
+    const dy = pointer.y - this.joyOriginY;
+    const maxR = 46;
+    const dist = Math.hypot(dx, dy);
+    const scale = dist > maxR ? maxR / dist : 1;
+    const clampedDx = dx * scale;
+    const clampedDy = dy * scale;
+
+    this.joyKnob.setPosition(this.joyOriginX + clampedDx, this.joyOriginY + clampedDy);
+    touchInput.setMoveVector(clampedDx / maxR, clampedDy / maxR);
+  }
+
+  private handleJoystickUp(pointer: Phaser.Input.Pointer): void {
+    if (pointer.id !== this.joystickPointerId) return;
+    this.resetJoystick(true);
+  }
+
+  private resetJoystick(animate: boolean): void {
+    this.joystickPointerId = null;
+    this.joyOriginX = 114;
+    this.joyOriginY = 430;
+    touchInput.resetMove();
+
+    if (!this.joyOuter || !this.joyOuter.scene || !this.joyKnob || !this.joyKnob.scene) return;
+    this.tweens.killTweensOf([this.joyOuter, this.joyKnob]);
+
+    if (animate) {
+      this.tweens.add({
+        targets: [this.joyOuter, this.joyKnob],
+        x: 114,
+        y: 430,
+        alpha: 0.42,
+        duration: 120,
+        ease: 'Sine.easeOut',
+      });
+    } else {
+      this.joyOuter.setPosition(114, 430).setAlpha(0.42);
+      this.joyKnob.setPosition(114, 430).setAlpha(0.42);
+    }
   }
 }

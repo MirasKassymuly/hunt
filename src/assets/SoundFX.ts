@@ -143,6 +143,18 @@ class SoundFXManager {
     } catch {
       this.muted = false;
     }
+
+    if (typeof window !== 'undefined') {
+      const unlockAudio = () => {
+        if (!this.muted) {
+          this.ensureContext();
+        }
+        window.removeEventListener('touchstart', unlockAudio);
+        window.removeEventListener('pointerdown', unlockAudio);
+      };
+      window.addEventListener('touchstart', unlockAudio, { passive: true, once: true });
+      window.addEventListener('pointerdown', unlockAudio, { passive: true, once: true });
+    }
   }
 
   public get isMuted(): boolean {

@@ -4,6 +4,7 @@ import { DIFFICULTY_CONFIGS, type DifficultyConfig } from '../config/Difficulty'
 import { ENEMY_REGISTRY, type EnemyId } from '../config/Enemies';
 import { UPGRADE_REGISTRY, type UpgradeId } from '../config/Upgrades';
 import { metaProgression } from '../state/MetaProgression';
+import { touchInput } from '../state/TouchInput';
 import { soundFX } from '../assets/SoundFX';
 import { Player, type ClassStatusHudBadge } from '../entities/Player';
 import { BossHazardSystem } from '../systems/BossHazardSystem';
@@ -103,6 +104,7 @@ export class GameScene extends Phaser.Scene {
     this.physics.world.resume();
     this.anims.resumeAll();
     this.input.mouse?.disableContextMenu();
+    touchInput.resetAll();
 
     const worldBounds = new Phaser.Geom.Rectangle(
       ARENA_MARGIN,
@@ -528,7 +530,7 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-E', () => this.tryActivateUltimate());
     this.input.keyboard?.on('keydown-F', () => this.tryUseFlask());
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.rightButtonDown()) {
+      if (!pointer.wasTouch && pointer.rightButtonDown()) {
         this.tryActivateUltimate();
       }
     });
@@ -566,6 +568,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      touchInput.resetAll();
       soundFX.stopAmbient();
       this.events.off(HUD_TOGGLE_MUTE_EVENT, onToggleMute);
       this.events.off(HUD_RETURN_MENU_EVENT, onReturnMenu);
@@ -586,9 +589,20 @@ export class GameScene extends Phaser.Scene {
   }
 
   public update(_time: number, delta: number): void {
+    if (touchInput.consumePause()) {
+      this.togglePause();
+    }
+
     if (this.isSimulationFrozen()) {
       this.pushHudSnapshot();
       return;
+    }
+
+    if (touchInput.consumeUlt()) {
+      this.tryActivateUltimate();
+    }
+    if (touchInput.consumeFlask()) {
+      this.tryUseFlask();
     }
 
     const clampedDelta = Math.min(delta, 50);
@@ -627,6 +641,9 @@ export class GameScene extends Phaser.Scene {
     const pointer = this.input.activePointer;
     const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     this.crosshair.setPosition(worldPoint.x, worldPoint.y);
+    if (touchInput.isTouchDevice) {
+      this.crosshair.setVisible(false);
+    }
 
     if (this.player.aimMode === 'auto') {
       const nearest = this.enemyPool.findNearestEnemy(
@@ -638,6 +655,13 @@ export class GameScene extends Phaser.Scene {
         this.aimTarget.set(nearest.x, nearest.y);
         this.autoLockRing.setPosition(nearest.x, nearest.y).setVisible(true);
         this.autoLockRing.setRadius(nearest.def.isBoss ? 34 : 18);
+      } else if (touchInput.isTouchDevice) {
+        const dir = this.player.getMoveDirection();
+        this.aimTarget.set(
+          this.player.sprite.x + dir.x * 160,
+          this.player.sprite.y + dir.y * 160
+        );
+        this.autoLockRing.setVisible(false);
       } else {
         this.aimTarget.set(worldPoint.x, worldPoint.y);
         this.autoLockRing.setVisible(false);
